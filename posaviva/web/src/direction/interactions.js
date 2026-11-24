@@ -273,5 +273,6 @@ export function install(app, dir) {
     linked: (a, b) => G.linked(a, b),
     menu: gestureMenu,
     stats,
+    debug: G.debug,
   };
 }

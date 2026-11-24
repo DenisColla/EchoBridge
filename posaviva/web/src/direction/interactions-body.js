@@ -83,46 +83,49 @@ export function dressMargin(ch) {
   return (n ? 0.012 : 0.003) * scaleOf(ch);
 }
 
-const BIN = 0.04;
+const BIN = 0.035;
 /**
- * Clearance between the cores (trunk, head, legs: arms excluded) of two people along the
- * horizontal line A -> B: both bodies are binned by height and by lateral offset (4 cm cells),
- * and the smallest distance between A's front-most and B's back-most point of a shared cell
- * is returned: {gap (m, negative = they overlap), y (height of that cell), dir}.
+ * Clearance between parts of two people along the horizontal line A -> B: both bodies are
+ * binned by height and by lateral offset (3.5 cm cells), and the smallest distance between
+ * A's front-most and B's back-most point of a shared cell is returned: {gap (m, negative =
+ * they overlap), y (height of that cell), lat, dir}. opts: partA / partB ('core' = no arms,
+ * 'trunk' = no arms, head or neck, 'head' = head and neck), minY / maxY (world heights
+ * considered), wide (a cell also meets its lateral neighbours: stricter).
  * Cost: one pass over each body's vertices (CPU skinning cached by the character).
  */
-export function coreGap(a, b, { partA = 'core', partB = 'core' } = {}) {
+export function coreGap(a, b, { partA = 'core', partB = 'core', minY = -Infinity, maxY = Infinity, wide = false } = {}) {
   a.root.updateMatrixWorld(true); b.root.updateMatrixWorld(true);
   const pa = _a.setFromMatrixPosition(a.bones[0].matrixWorld), pb = _b.setFromMatrixPosition(b.bones[0].matrixWorld);
   const dir = new THREE.Vector3(pb.x - pa.x, 0, pb.z - pa.z);
   if (dir.lengthSq() < 1e-8) dir.set(0, 0, 1); else dir.normalize();
   const lx = dir.z, lz = -dir.x; // lateral axis
   const ox = pa.x, oz = pa.z;
-  const front = new Map();
-  const scan = (ch, sign, map, merge, part) => {
+  const scan = (ch, sign, part) => {
+    const map = new Map();
     const P = ch.getSkinnedPositions(), M = ch.rig.matrixWorld.elements, V = coreVertices(ch.model, part);
     for (let k = 0; k < V.length; k++) {
       const i = V[k] * 3, x = P[i], y = P[i + 1], z = P[i + 2];
-      const wx = M[0] * x + M[4] * y + M[8] * z + M[12], wy = M[1] * x + M[5] * y + M[9] * z + M[13], wz = M[2] * x + M[6] * y + M[10] * z + M[14];
-      const along = (wx - ox) * dir.x + (wz - oz) * dir.z, lat = (wx - ox) * lx + (wz - oz) * lz;
+      const wy = M[1] * x + M[5] * y + M[9] * z + M[13];
+      if (wy < minY || wy > maxY) continue;
+      const wx = M[0] * x + M[4] * y + M[8] * z + M[12], wz = M[2] * x + M[6] * y + M[10] * z + M[14];
+      const along = ((wx - ox) * dir.x + (wz - oz) * dir.z) * sign, lat = (wx - ox) * lx + (wz - oz) * lz;
       const key = Math.floor(wy / BIN) * 4096 + Math.floor(lat / BIN) + 2048;
-      merge(map, key, along * sign);
+      const c = map.get(key);
+      if (c === undefined || along > c) map.set(key, along);
     }
+    return map;
   };
-  scan(a, 1, front, (m, k, v) => { const c = m.get(k); if (c === undefined || v > c) m.set(k, v); }, partA);
-  const back = new Map();
-  scan(b, -1, back, (m, k, v) => { const c = m.get(k); if (c === undefined || v > c) m.set(k, v); }, partB);
-  let gap = Infinity, y = 0;
+  const front = scan(a, 1, partA), back = scan(b, -1, partB);
+  let gap = Infinity, y = 0, lat = 0;
   for (const [k, fa] of front) {
-    // the same cell and its lateral neighbours (a point between two cells counts)
-    for (const kk of [k, k - 1, k + 1]) {
+    for (const kk of wide ? [k, k - 1, k + 1] : [k]) {
       const nb = back.get(kk);
       if (nb === undefined) continue;
       const g = -nb - fa;
-      if (g < gap) { gap = g; y = Math.floor(k / 4096) * BIN + BIN / 2; }
+      if (g < gap) { gap = g; y = Math.floor(k / 4096) * BIN + BIN / 2; lat = ((k % 4096) - 2048 + 0.5) * BIN; }
     }
   }
-  return { gap, y, dir };
+  return { gap, y, lat, dir };
 }
 
 /**
@@ -130,11 +133,12 @@ export function coreGap(a, b, { partA = 'core', partB = 'core' } = {}) {
  * left +), z0, z1 (back / front, + = forward)} in the character's root frame relative to its
  * pelvis, or null. Used to keep a hugging arm out of the other body.
  */
-export function sectionAt(ch, y, band = 0.05, part = 'trunk') {
+export function sectionAt(ch, y, band = 0.05, part = 'trunk', fwd = null) {
   ch.root.updateMatrixWorld(true);
   const P = ch.getSkinnedPositions(), M = ch.rig.matrixWorld.elements, V = coreVertices(ch.model, part);
   const pel = _c.setFromMatrixPosition(ch.bones[0].matrixWorld);
-  const ry = ch.root.rotation.y, fx = Math.sin(ry), fz = Math.cos(ry), lx = fz, lz = -fx;
+  const ry = ch.root.rotation.y;
+  const fx = fwd ? fwd.x : Math.sin(ry), fz = fwd ? fwd.z : Math.cos(ry), lx = fz, lz = -fx;
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let k = 0; k < V.length; k++) {
     const i = V[k] * 3, x = P[i], yy = P[i + 1], z = P[i + 2];

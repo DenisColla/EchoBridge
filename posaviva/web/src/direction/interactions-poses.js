@@ -45,37 +45,37 @@ export const GESTURE_DEFS = {
   hug: {
     side: 'L',
     def: over('relaxed', {
-      root: [0, -3, 0],
-      spine: [-4, 4, 6], neck: [-4, 14, 6], head: [-2, 20, 10],
+      root: [3, -3, 0],
+      spine: [0, 4, 6], neck: [-4, 14, 6], head: [-2, 20, 10],
       'clav.LR': [-12, 0, -4],
       'arm.L': [-82, -28, -14], 'fore.L': [-62, 10, 0], 'wrist.L': [0, 0, 6], 'hand.L': ['relaxed', 0.5],
       'arm.R': [-52, 12, 26], 'fore.R': [-74, 12, 0], 'wrist.R': [0, 0, 6], 'hand.R': ['relaxed', 0.5],
-      'thigh.L': [10, -8, 3], 'knee.L': -14, 'foot.L': [2, 0, 4],
-      'thigh.R': [0, -4, -3], 'knee.R': -2,
+      'thigh.L': [12, -6, 3], 'knee.L': -12, 'foot.L': [2, 0, 4],
+      'thigh.R': [-10, -4, -2], 'knee.R': -8, 'foot.R': [-4, 0, 4],
     }),
   },
   // the taller one: both arms high around the shoulders, bending over the partner
   hug_tall: {
     side: 'L',
     def: over('relaxed', {
-      root: [0, -3, 0],
-      spine: [-16, 4, 6], neck: [-14, 12, 6], head: [-10, 18, 10],
+      root: [2, -3, 0],
+      spine: [-12, 4, 6], neck: [-12, 12, 6], head: [-10, 18, 10],
       'clav.LR': [-12, 0, -6],
       'arm.LR': [-86, -24, -8], 'fore.LR': [-64, 10, 0], 'wrist.LR': [0, 0, 6], 'hand.LR': ['relaxed', 0.5],
-      'thigh.L': [12, -8, 4], 'knee.L': -18, 'foot.L': [2, 0, 4],
-      'thigh.R': [2, -4, -3], 'knee.R': -6,
+      'thigh.L': [14, -6, 4], 'knee.L': -18, 'foot.L': [2, 0, 4],
+      'thigh.R': [-10, -4, -2], 'knee.R': -10, 'foot.R': [-4, 0, 4],
     }),
   },
   // the shorter one: both arms around the waist, cheek against the chest (head to its left)
   hug_short: {
     side: 'L',
     def: over('relaxed', {
-      root: [0, -3, 0],
-      spine: [-4, 6, 6], neck: [-2, 22, 8], head: [4, 26, 12],
+      root: [3, -3, 0],
+      spine: [0, 6, 6], neck: [-2, 22, 8], head: [4, 26, 12],
       'clav.LR': [-10, 0, -2],
       'arm.LR': [-58, 14, 24], 'fore.LR': [-76, 12, 0], 'wrist.LR': [0, 0, 6], 'hand.LR': ['relaxed', 0.5],
-      'thigh.L': [8, -8, 3], 'knee.L': -12, 'foot.L': [2, 0, 4],
-      'thigh.R': [0, -4, -3], 'knee.R': -2,
+      'thigh.L': [12, -6, 3], 'knee.L': -12, 'foot.L': [2, 0, 4],
+      'thigh.R': [-10, -4, -2], 'knee.R': -8, 'foot.R': [-4, 0, 4],
     }),
   },
   // consoling: the partner is on the LEFT; weight on the left leg, torso and head turned and
@@ -113,8 +113,8 @@ export const GESTURE_DEFS = {
       'clav.L': [-10, 0, 0], 'clav.R': [4, 0, 4],
       'arm.L': [-46, -4, 22], 'fore.L': [26, 20, 0], 'wrist.L': [0, 0, 4], 'hand.L': 'grip',
       'arm.R': [10, 12, 36], 'fore.R': [-6, 12, 0], 'hand.R': 'half',
-      'thigh.L': [24, -6, 2], 'knee.L': -14, 'foot.L': [6, 0, 2],
-      'thigh.R': [-14, -6, -3], 'knee.R': -6, 'foot.R': [-4, 0, 6],
+      'thigh.L': [14, -6, 2], 'knee.L': -10, 'foot.L': [4, 0, 2],
+      'thigh.R': [-10, -6, -3], 'knee.R': -6, 'foot.R': [-4, 0, 6],
     }),
   },
   // handing over: the RIGHT hand holds the object out toward the partner
@@ -161,6 +161,22 @@ export const GESTURE_DEFS = {
     }),
   },
 };
+
+// the hug's legs: the one who hugs steps in (left foot forward toward the middle, between the
+// other's feet, right foot back), the other one stands with the feet a little apart
+const STEP_IN = { 'thigh.L': [16, -4, -6], 'knee.L': -10, 'foot.L': [2, 0, 2], 'thigh.R': [-9, -4, -1], 'knee.R': -6, 'foot.R': [-3, 0, 4] };
+const OPEN = { 'thigh.LR': [2, -8, 7], 'knee.LR': -4, 'foot.LR': [2, 0, 6] };
+for (const id of ['hug', 'hug_tall', 'hug_short']) {
+  const g = GESTURE_DEFS[id];
+  GESTURE_DEFS[id + '_open'] = { ...g, def: { ...g.def, ...OPEN } };
+  // (the .LR keys of OPEN would add to the .L / .R ones of STEP_IN: the step-in variant drops them)
+  const d = { ...g.def };
+  for (const k of Object.keys(d)) if (/^(thigh|knee|foot|toes)\./.test(k)) delete d[k];
+  g.def = { ...d, ...STEP_IN };
+  const o = { ...g.def };
+  for (const k of Object.keys(o)) if (/^(thigh|knee|foot|toes)\./.test(k)) delete o[k];
+  GESTURE_DEFS[id + '_open'].def = { ...o, ...OPEN };
+}
 
 const compiled = new Map();
 function pose(id) {
