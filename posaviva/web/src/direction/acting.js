@@ -134,7 +134,9 @@ export function install(app, dir) {
     const base = JSON.stringify(rec.base) + (pr && pr.with === ch.id ? JSON.stringify(pr.base) : '');
     let hsh = 0x811c9dc5;
     for (let i = 0; i < base.length; i++) { hsh ^= base.charCodeAt(i); hsh = Math.imul(hsh, 0x01000193); }
-    return `${rec.beat}|${vi}|${ch.id}|${p?.id || ''}|${(hsh >>> 0).toString(36)}|${viewKey(app)}|${setKey(app)}|${app.modules.render?.state?.style || ''}`;
+    // (garments and hair that finish loading change the picture: their meshes are counted)
+    const looks = app.characters.map((c) => (c.attachments?.length || 0) + ':' + (c.root.visible ? 1 : 0)).join(',');
+    return `${rec.beat}|${vi}|${ch.id}|${p?.id || ''}|${(hsh >>> 0).toString(36)}|${viewKey(app)}|${setKey(app)}|${looks}|${app.modules.render?.state?.style || ''}`;
   }
   /**
    * Renders the three takes of the beat ch plays (cached), one per frame; onThumb(vi, url|null)
