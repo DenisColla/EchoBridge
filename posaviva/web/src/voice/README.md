@@ -60,6 +60,18 @@ near on under center corner wall between around seat hand floor in row facing`.
 Target = `{kind: new|character|animal|prop|it|selected|camera|room|window|door|all, index, id,
 type, query, name, ordinal, all}`.
 
+## Routing before the parser (offline, also in hybrid mode)
+
+`engine.understand(text)` first asks the long-press object actions
+(`app.objectActions.voiceMatch`: "siediti sul divano", "prendi il vaso"…), then the Regia
+sections (`app.direction.voiceMatch`: commands between characters such as "Anna guarda
+Marco", registered with `app.direction.registerVoice({match, run})`). A match becomes the plan
+`{actions: [{type: 'objectAction' | 'direction'}], objectAction | direction}` and
+`engine.run(plan)` hands it back to its module (`voiceRun`, one undo step 'comando vocale').
+These pseudo actions are not part of `plan.js` / `schema.js`: the cloud never sees such a
+command (a composite command that mixes them with scene building goes to the parser / cloud,
+which report the Regia part as not understood).
+
 ## Conventions of the solver
 
 - LEFT / RIGHT are the viewer's (screen); FRONT / BEHIND follow the target's own front.

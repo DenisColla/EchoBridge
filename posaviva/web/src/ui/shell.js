@@ -44,6 +44,8 @@ import { StageShortcuts } from './shortcuts.js';
 export const TOOL_GROUPS = [
   { id: 'people', label: 'Personaggi', icon: 'people' },
   { id: 'pose', label: 'Posa', icon: 'pose' },
+  // Regia (direction between characters, web/src/direction/): dialogue, shots, gestures, acting, marks
+  { id: 'direction', label: 'Regia', icon: 'clapper' },
   { id: 'look', label: 'Aspetto', icon: 'shirt' },
   { id: 'scene', label: 'Scena', icon: 'sun' },
   { id: 'camera', label: 'Camera', icon: 'camera' },
@@ -354,6 +356,9 @@ export class Shell extends EventTarget {
     const railSubs = this.tablet && this.mode === 'side' && this._railSubsOk && !!ag && ag.tools.length > 1;
     this.toolbar.replaceChildren();
     this.toolbar.style.setProperty('--n', groups.length);
+    // seven groups and more (Regia): tighter buttons so every label stays whole on a 412 px
+    // phone and the rail fits a 412 px tall landscape phone without scrolling (styles.css)
+    this.toolbar.classList.toggle('many', groups.length >= 7);
     this.toolbar.classList.toggle('has-subs', railSubs);
     for (const g of groups) {
       const on = activeGroup === g.id;

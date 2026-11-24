@@ -107,6 +107,14 @@ const P = {
   cleanView: '<path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/><path d="M8.5 12s1.4-2.6 3.5-2.6 3.5 2.6 3.5 2.6-1.4 2.6-3.5 2.6-3.5-2.6-3.5-2.6z"/>',
   cleanExit: '<path d="M9 4v3.5A1.5 1.5 0 0 1 7.5 9H4M20 9h-3.5A1.5 1.5 0 0 1 15 7.5V4M15 20v-3.5a1.5 1.5 0 0 1 1.5-1.5H20M4 15h3.5A1.5 1.5 0 0 1 9 16.5V20"/>',
   frameAll: '<path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16"/><circle cx="9" cy="7.6" r="1.5"/><circle cx="15" cy="7.6" r="1.5"/><path d="M9 9.6v3.8l-1.4 3.6M9 13.4l1.4 3.6M7 11.2l2-.8 2 .8M15 9.6v3.8l-1.4 3.6M15 13.4l1.4 3.6M13 11.2l2-.8 2 .8"/>',
+  // Regia (direction between characters): the clapperboard (tool group) and its sections:
+  // Dialogo (two speech bubbles), Inquadrature (a two-shot frame), Recitazione (a mask),
+  // Posti (marks on a floor plan seen from above)
+  clapper: '<path d="M4 10.5h16v8.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M4 14h16M8.5 10.5l2 3.5M13.5 10.5l2 3.5"/><path d="m3.6 10.3-.7-3a1.2 1.2 0 0 1 .9-1.4l14.3-3.3a1.2 1.2 0 0 1 1.4.9l.7 3z"/><path d="m7.6 5 2.9 3.4M12.6 3.9l2.9 3.4"/>',
+  dialogue: '<path d="M5.5 3.5h8a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H10l-4 3.5v-3.5h-.5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2z"/><path d="M15.5 8.5h3a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H18v3l-3.5-3h-3a2 2 0 0 1-2-2V14"/>',
+  twoShot: '<path d="M3 8V5.5A1.5 1.5 0 0 1 4.5 4H7M17 4h2.5A1.5 1.5 0 0 1 21 5.5V8M21 16v2.5a1.5 1.5 0 0 1-1.5 1.5H17M7 20H4.5A1.5 1.5 0 0 1 3 18.5V16"/><circle cx="9" cy="10" r="2"/><circle cx="15.5" cy="10.5" r="1.7"/><path d="M5.8 17c.5-2 1.7-3.1 3.2-3.1s2.7 1.1 3.2 3.1M12.9 17c.4-1.7 1.4-2.6 2.6-2.6s2.2.9 2.6 2.6"/>',
+  mask: '<path d="M4.5 4.5c5 1.8 10 1.8 15 0v6a7.5 7.5 0 0 1-15 0z"/><path d="M7.8 9.6c.7-.7 1.9-.7 2.6 0M13.6 9.6c.7-.7 1.9-.7 2.6 0M9.3 14c1.6 1.4 3.8 1.4 5.4 0"/>',
+  marks: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m6.5 6.5 3 3m0-3-3 3M14.5 14.5l3 3m0-3-3 3"/><path d="M9.5 15.5c2-.3 3.2-1.5 3.5-3.5s1.5-3.2 3.5-3.5" stroke-dasharray="1.6 2.2"/>',
 };
 
 export function icon(name, size = 22) {

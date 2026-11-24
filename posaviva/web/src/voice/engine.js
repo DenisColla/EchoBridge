@@ -56,6 +56,10 @@ export async function createEngine(app) {
     // l'armadio"…): the same actions as the long-press menu (props/actions.js)
     const oa = app.objectActions?.voiceMatch?.(text);
     if (oa) return { plan: { actions: [{ type: 'objectAction' }], unknown: [], objectAction: oa }, source: 'offline' };
+    // direction between characters ("Anna guarda Marco", "Marco parla con Anna"…): the Regia
+    // sections' matchers (app.direction.registerVoice), same pattern, before the parser / cloud
+    const da = app.direction?.voiceMatch?.(text);
+    if (da) return { plan: { actions: [{ type: 'direction' }], unknown: [], direction: da }, source: 'offline' };
     if (mode === 'hybrid' && (apiKey || client)) {
       try {
         const { cloudPlan } = await import('./cloud.js');
@@ -75,5 +79,10 @@ export async function createEngine(app) {
     return { plan: parseOffline(text), source: 'offline' };
   }
 
-  return { cat, lex, executor, sceneCtx, parseOffline, understand, run: (plan) => (plan.objectAction && app.objectActions ? app.objectActions.voiceRun(plan.objectAction) : executor.run(plan)) };
+  const run = (plan) => {
+    if (plan.objectAction && app.objectActions) return app.objectActions.voiceRun(plan.objectAction);
+    if (plan.direction && app.direction) return app.direction.voiceRun(plan.direction);
+    return executor.run(plan);
+  };
+  return { cat, lex, executor, sceneCtx, parseOffline, understand, run };
 }

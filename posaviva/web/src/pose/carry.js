@@ -13,7 +13,13 @@
 //    other characters stay and the limbs reach back to them; one that cannot be reached
 //    any more is let go when the character is dropped. Props held in the hands come along.
 //  - released without moving: a menu at the finger (Seleziona e posa, Duplica, Specchia
-//    posa, Appoggia a terra, Ruota di 45°, Primo piano, Elimina).
+//    posa, Appoggia a terra, Ruota di 45°, Primo piano, a "Regia" row filled by other modules,
+//    Elimina).
+//  - other modules add rows of compact tiles to that menu with addMenuItems(fn, {group, order})
+//    (= app.posing.addCharacterMenuItems): fn(ch, {x, y}) -> item | item[] | null, item =
+//    {id, label, icon, hint?, disabled?, order?, onClick}. Items of the same group ('Regia' by
+//    default) share one row under a small caption, above Elimina; the menu is closed before
+//    onClick runs (a follow-up menu can open at the same x, y).
 import * as THREE from 'three';
 import { haptic, stageMenu, toast } from '../ui/kit.js';
 import { EFFECTOR_LABEL } from './contacts.js';
@@ -35,6 +41,8 @@ export class CharacterCarry {
     this.app = ctx.app;
     this.shell = ctx.shell;
     this.d = null;
+    /** providers of extra character-menu items: [{fn, group, order}] (addMenuItems) */
+    this._menuItems = [];
     this._deco = (g, project) => this._draw(g, project);
     this.app.addHoldHandler((t) => this._hold(t), 60);
     const c = this.app.canvas;
@@ -47,6 +55,33 @@ export class CharacterCarry {
   }
 
   get active() { return !!this.d; }
+
+  /**
+   * Adds items to the long-press character menu (see the header). fn(ch, {x, y}) returns an
+   * item, a list of items or null; opts {group = 'Regia' (caption of the row), order = 0 (rows
+   * and items: lower first)}. Returns a function that removes the provider.
+   */
+  addMenuItems(fn, { group = 'Regia', order = 0 } = {}) {
+    if (typeof fn !== 'function') return () => {};
+    const e = { fn, group: String(group || 'Regia'), order: +order || 0 };
+    this._menuItems.push(e);
+    this._menuItems.sort((a, b) => a.order - b.order);
+    return () => { const i = this._menuItems.indexOf(e); if (i >= 0) this._menuItems.splice(i, 1); };
+  }
+
+  /** rows of the providers' items for ch: [{row: items, label}] (a failing provider is skipped) */
+  _extraRows(ch, x, y) {
+    const groups = new Map();
+    for (const e of this._menuItems) {
+      let r = null;
+      try { r = e.fn(ch, { x, y }); } catch (err) { console.warn('[pose] character menu items', err); continue; }
+      const list = (Array.isArray(r) ? r : [r]).filter((it) => it && it.label);
+      if (!list.length) continue;
+      if (!groups.has(e.group)) groups.set(e.group, []);
+      groups.get(e.group).push(...list);
+    }
+    return [...groups].map(([label, row]) => ({ label, row: row.map((it, i) => [it, i]).sort((a, b) => (a[0].order || 0) - (b[0].order || 0) || a[1] - b[1]).map((p) => p[0]) }));
+  }
 
   _hold({ ndc, x, y, t0, event }) {
     if (this.d) return false;
@@ -371,6 +406,8 @@ export class CharacterCarry {
       } },
       { id: 'turn', label: 'Ruota di 45°', icon: 'rotate', onClick: turn45 },
       { id: 'focus', label: 'Primo piano', icon: 'zoom', disabled: !app.modules.focus?.focus, onClick: () => { app.select(ch, null); app.modules.focus?.focus?.(ch, 'head'); } },
+      // rows of other modules (Regia: Parla con…, Gesto verso…, Recita…)
+      ...this._extraRows(ch, x, y),
       { separator: true },
       { id: 'del', label: 'Elimina', icon: 'trash', danger: true, onClick: () => { if (people?.remove) people.remove(ch); else { app.removeCharacter(ch); app.commit('elimina personaggio'); } } },
     ];

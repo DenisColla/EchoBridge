@@ -486,6 +486,14 @@ export function create(app, shell) {
       ctx.placed(ch, commit, 'avvicina personaggio');
       return { position: spot.clone(), rotationY: yaw };
     },
+    /**
+     * Adds items to the long-press character menu: fn(ch, {x, y}) -> item | item[] | null with
+     * item {id, label, icon, hint?, disabled?, order?, onClick}; opts {group = 'Regia', order}.
+     * Items of a group share one row of tiles above Elimina. Returns a remover. (pose/carry.js)
+     */
+    addCharacterMenuItems: (fn, opts) => ctx.carry.addMenuItems(fn, opts),
+    /** opens the long-press character menu of ch at client (x, y) (as a long press released still) */
+    characterMenu: (ch, x, y) => (ch && app.characters.includes(ch) ? ctx.carry.openMenu(ch, x, y) : null),
     /** arms "Tocca un punto da raggiungere": the next tap on a surface makes a contact */
     armReach: (ch, effector) => { if (effOk(ch, effector)) direct.arm(ch, effector); },
     /** opens the hand / foot touch menu at client (x, y) */
