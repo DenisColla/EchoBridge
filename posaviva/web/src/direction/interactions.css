@@ -1,0 +1,37 @@
+/* Regia › Gesti (direction/interactions.js): gesture cards for the pair, follow-up card
+   (Stringi la mano / Consegna), Scambia ruoli + Sciogli. Touch targets >= 44 px. */
+.pv-dir-interactions-lead { margin: 0 0 10px; font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.pv-dir-interactions-lead b { font-weight: 650; color: var(--text); }
+.pv-dir-interactions-a { box-shadow: inset 0 -2px 0 #a89dff; }
+.pv-dir-interactions-b { box-shadow: inset 0 -2px 0 #4fd1c5; }
+
+.pv-dir-interactions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.pv-dir-interactions-card { min-height: 58px; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line);
+  border-radius: 14px; background: var(--elev); color: var(--text); text-align: left; font-size: 13.5px; font-weight: 560; line-height: 1.2;
+  transition: background .15s, border-color .15s, transform .12s; }
+.pv-dir-interactions-card:active { background: var(--elev-2); transform: scale(.98); }
+.pv-dir-interactions-card:disabled { opacity: .45; }
+.pv-dir-interactions-ico { flex: none; width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent-hi); }
+.pv-dir-interactions-name { min-width: 0; overflow-wrap: normal; word-break: normal; hyphens: none; }
+
+.pv-dir-interactions-next { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding: 9px 10px 9px 12px; border-radius: 14px;
+  background: linear-gradient(90deg, rgba(124, 108, 255, .16), rgba(79, 209, 197, .1)); border: 1px solid rgba(124, 108, 255, .35);
+  animation: pvEnter .22s var(--ease-out); }
+.pv-dir-interactions-next-ico { flex: none; color: var(--accent-hi); display: flex; }
+.pv-dir-interactions-next-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.pv-dir-interactions-next-text b { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-dir-interactions-next-text small { font-size: 12px; color: var(--muted); }
+.pv-dir-interactions-next .pv-btn { flex: none; min-height: 44px; padding-left: 14px; padding-right: 14px; }
+
+.pv-dir-interactions-foot { display: flex; gap: 8px; margin-top: 10px; }
+.pv-dir-interactions-foot .pv-btn { flex: 1 1 0; min-height: 44px; }
+.pv-dir-interactions-foot .pv-btn:disabled { opacity: .45; }
+
+/* a phone in landscape (side panel, short): denser cards */
+@media (max-height: 500px) {
+  .pv-dir-interactions-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+  .pv-dir-interactions-card { min-height: 48px; padding: 5px 8px; font-size: 13px; }
+  .pv-dir-interactions-ico { width: 32px; height: 32px; }
+}
+html.pv-tablet .pv-dir-interactions-card { min-height: 62px; font-size: 14px; }
