@@ -18,6 +18,7 @@
 // Each gesture is ONE undo step (dir.act); it fails with an Italian toast and leaves nothing
 // behind when it cannot be done (no room, out of reach, hands busy).
 import './interactions.css';
+import * as THREE from 'three';
 import { h, icon, button, stageMenu, toast, haptic } from '../ui/kit.js';
 import { PROP_TYPES } from '../props/catalog.js';
 import { createGestures, GESTURES, FOLLOW, LABELS, GESTURE_IDS, toName, withArt } from './interactions-gestures.js';
@@ -76,9 +77,9 @@ export function install(app, dir) {
     const M = app.props;
     if (!M) return perform('passa', a, b);
     if (G.held(a).length) return perform('passa', a, b);
-    const P = a.root.position;
+    const P = a.root.position, w = new THREE.Vector3();
     const loose = M.props.filter((p) => p.isHand && p.root.visible && !(p.hold && p.hold.ch === b))
-      .map((p) => ({ p, d: Math.hypot(p.root.getWorldPosition(p.root.position.clone()).x - P.x, p.root.getWorldPosition(p.root.position.clone()).z - P.z) }))
+      .map((p) => { p.root.getWorldPosition(w); return { p, d: Math.hypot(w.x - P.x, w.z - P.z) }; })
       .sort((u, v) => u.d - v.d).slice(0, 4);
     const items = loose.map(({ p }) => ({ id: p.id, label: p.type.label, icon: 'cube', hint: p.hold ? 'In mano ' + toName(p.hold.ch) : 'Nella scena', onClick: () => perform('passa', a, b, { prop: p }) }));
     for (const [t, l] of [['libro', 'Un libro'], ['tazza', 'Una tazza'], ['telefono', 'Un telefono']]) {
