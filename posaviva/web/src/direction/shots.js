@@ -588,7 +588,7 @@ export function install(app, dir) {
         || (/(^|\s)inquadra(\s|$)/.test(s) && named.length >= 2)) {
         return { op: 'shot', kind: 'two', a: named[0] || null, b: named[1] || null };
       }
-      if (/(^|\s)campo(\s|$)/.test(s) && !/campo\s+(lungo|lunghissimo|intero|medio|totale|fiorito|di grano|da calcio|da tennis|di battaglia|base)/.test(s)) {
+      if (/(^|\s)campo(\s|$)/.test(s) && !/(fuori|in|nel|dal|dentro il)\s+campo|campo\s+(lungo|lunghissimo|intero|medio|totale|fiorito|di grano|da calcio|da tennis|di battaglia|base|visivo)/.test(s)) {
         if (named[0] || /campo e controcampo|^(fai (il |un )?)?campo$/.test(s)) return { op: 'shot', kind: 'campo', who: named[0] || null, partner: named[1] || null };
       }
       if (/^((fai|fammi|dammi)\s+)?((un|il)\s+)?(inquadratura\s+)?totale(\s+della scena)?$/.test(s)) return { op: 'shot', kind: 'totale' };

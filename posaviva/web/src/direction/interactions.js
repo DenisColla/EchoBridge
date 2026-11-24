@@ -185,7 +185,7 @@ export function install(app, dir) {
   // ------------------------------------------------------------------ voice
   // verbs of the gestures (normalized text); the first that matches wins
   const VERBS = [
-    ['sciogli', /\b(sciogli\w*|scioglie\w*|lascia\w*|stacca\w*|separa\w*|molla\w*)\b.*\b(mano|mani|abbraccio|braccio|presa|stretta)\b/],
+    ['sciogli', /\b(sciogli\w*|scioglie\w*|lascia\w*|stacca\w*|separa\w*|molla\w*)\b.*\b(mano|mani|abbraccio|braccio|presa|stretta)\b|^(staccatevi|separatevi|mollatevi|lasciatevi|si staccano|si separano)$/],
     ['scambia', /\b(scambia\w*|inverti\w*)\s+(i\s+)?ruoli\b/],
     ['stringi', /\b(stretta di mano|(si\s+)?string\w*\s+(la\s+|le\s+)?man[oi]|danno la mano|si danno la mano)\b/],
     ['porgi', /\b(porg\w*|tend\w*|allung\w*|offr\w*)\s+(la\s+)?mano\b/],
@@ -240,6 +240,9 @@ export function install(app, dir) {
           if (/\b(da|dai|da'|consegna|consegni|regala|regali)\b/.test(s)) id = 'consegna';
         }
         if (g === 'avvicina' && ctx.findPeople().length === 0) continue;
+        // "scambia i ruoli" during a dialogue swaps who speaks (Dialogo), unless the two are
+        // still in contact from the last gesture
+        if (g === 'scambia' && dir.dialogue?.talk?.() && !(G.last && G.linked(G.last.a, G.last.b))) continue;
         const [a, b] = whoWhom(ctx, m.index);
         if (!a || !b || a === b) return null;
         return { id, a, b, obj };

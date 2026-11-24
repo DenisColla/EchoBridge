@@ -119,6 +119,10 @@ export function registerDialogueVoice(dir, { gaze, talk, actions }) {
     id: 'dialogue-talk', priority: 1,
     match(text, ctx) {
       if (!TALK_VERB.test(ctx.s)) return null;
+      // whispering into someone's ear and arguing at a desk are acting beats (Recitazione):
+      // the whisperer leans to the ear with a cupped hand, the two lean on the desk
+      if (/(^|\s)(sussurr\w*|bisbigli\w*)(\s|$)|orecchio/.test(ctx.s)) return null;
+      if (/(^|\s)(discut\w*|litig\w*)(\s|$)/.test(ctx.s) && /(scrivania|tavolo|cattedra|bancone|banco|ufficio)/.test(ctx.s)) return null;
       const named = ctx.findPeople();
       if (!named.length) return null;
       // "parla con" needs someone to speak to: a second name, or the pair
