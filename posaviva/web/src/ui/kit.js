@@ -422,7 +422,7 @@ export function promptDialog(label, value = '', opts = {}) {
  * {row: [items], label}: a row of compact tiles under a small caption).
  * opts: {x, y (screen px of the finger), title, subtitle, body: Node|Node[] shown above
  * the items (e.g. a slider), width, side (beside the finger when it fits), prefer ('left' |
- * 'right': which side when beside), onClose}.
+ * 'right': which side when beside), columns (items in a grid of n columns), onClose}.
  * Placement: below the finger, else above it, else beside it (never over the point
  * touched). Returns the modal api ({el, card, body, close, result}).
  *
@@ -469,6 +469,9 @@ export function stageMenu(items, opts = {}) {
     b.addEventListener('click', () => { haptic('tick'); if (!it.keepOpen) m.close(it.id ?? it.label); setTimeout(() => it.onClick?.(), 0); });
     list.appendChild(b);
   }
+  // opts.columns: the items in a grid (separators, headers and rows of tiles span it) — a long
+  // menu on a short, wide screen (a phone in landscape) fits without scrolling
+  if (opts.columns > 1) { list.classList.add('cols'); list.style.setProperty('--cols', String(opts.columns)); }
   const body = [opts.body || null, list.children.length ? list : null];
   let aside = false;
   m = modal({

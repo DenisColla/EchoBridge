@@ -21,6 +21,8 @@ const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3
 /** the eyes lead: of a head turn they keep this share, at most EYE_LEAD_MAX (the head stops short) */
 const EYE_LEAD = 0.22, EYE_LEAD_MAX = 14 * D2R;
 const EYE_PITCH = 0.3, EYE_PITCH_MAX = 10 * D2R;
+/** comfortable eye range: a turn the eyes cannot cover within it moves the head, whatever the amount */
+const EYE_REACH = 28 * D2R, EYE_REACH_P = 18 * D2R;
 /** head-and-neck yaw split: the neck takes this share, the head the rest (limits pass the excess on) */
 const NECK_YAW = 0.6, NECK_PITCH = 0.45;
 /** spine twist split (abdomen / chest) of the share the torso takes */
@@ -314,7 +316,12 @@ export function turnTowardPoint(app, ch, T, { amount = 1, body = 'chest', square
       const Y = yawBetween(F, _d), Pt = pitchOf(_d);
       const eyeY = sign(Y) * Math.min(Math.abs(Y) * EYE_LEAD, EYE_LEAD_MAX);
       const eyeP = sign(Pt) * Math.min(Math.abs(Pt) * EYE_PITCH, EYE_PITCH_MAX);
-      return { Y, P: Pt, HY: (Y - eyeY) * amount, HP: (Pt - eyeP) * amount };
+      // amount scales the head's part, but the head always turns enough for the eyes to reach
+      // comfortably (a glance at something far to the side still turns the head a little)
+      let HY = (Y - eyeY) * amount, HP = (Pt - eyeP) * amount;
+      if (Math.abs(Y - HY) > EYE_REACH) HY = Y - sign(Y - HY) * EYE_REACH;
+      if (Math.abs(Pt - HP) > EYE_REACH_P) HP = Pt - sign(Pt - HP) * EYE_REACH_P;
+      return { Y, P: Pt, HY, HP };
     };
     let w = want();
     out.yaw = w.Y / D2R; out.pitch = w.P / D2R;

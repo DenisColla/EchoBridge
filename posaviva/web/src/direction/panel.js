@@ -118,7 +118,7 @@ export class DirectionPanel {
     bar.append(
       who(a, 'a', async (el) => { const c = await dir.chooseCharacter({ ...at(el), title: 'Chi?', subtitle: 'Il personaggio che agisce', current: a }); if (c && c !== a) dir.setPair(c, c === b ? a : b); }),
       swap,
-      who(b, 'b', (el) => dir.choosePartner(a, { ...at(el) })));
+      who(b, 'b', (el) => dir.choosePartner(a, { ...at(el), ask: 'always' })));
   }
 
   _renderEmpty(n) {

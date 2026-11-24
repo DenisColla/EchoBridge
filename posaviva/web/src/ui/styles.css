@@ -456,18 +456,24 @@ input.pv-swatch.custom::-webkit-color-swatch { border: 0; border-radius: 50%; op
 @keyframes pv-hold-fill { to { stroke-dashoffset: 0; } }
 /* checkable stage-menu items: the check mark shows while the item is checked (updated live) */
 .pv-menu-item:not(.checked) > .pv-menu-check { visibility: hidden; }
+/* stage menu items in columns (opts.columns: a long menu on a phone in landscape) */
+.pv-menu.cols { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); column-gap: 4px; }
+.pv-menu.cols > .pv-menu-sep, .pv-menu.cols > .pv-menu-header, .pv-menu.cols > .pv-menu-row { grid-column: 1 / -1; }
+.pv-menu.cols .pv-menu-item { gap: 10px; padding-left: 10px; padding-right: 8px; }
+.pv-menu.cols .pv-menu-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* a row of tiles in a stage menu ({row: [...], label}: the "Regia" row of the character menu) */
 .pv-menu-row-head { padding: 6px 12px 3px; font-size: 10.5px; }
 .pv-menu-row { display: flex; gap: 4px; padding: 0 2px 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .pv-menu-row::-webkit-scrollbar { display: none; }
-.pv-menu-tile { flex: 1 1 0; min-width: 56px; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  padding: 6px 3px 5px; border: 0; border-radius: 12px; background: var(--elev); color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.12;
-  text-align: center; transition: background .15s; }
+.pv-menu-tile { flex: 1 1 0; min-width: 58px; min-height: 58px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  padding: 6px 2px 5px; border: 0; border-radius: 12px; background: var(--elev); color: var(--text); font-size: 11.5px; font-weight: 500; line-height: 1.12;
+  letter-spacing: -.005em; text-align: center; transition: background .15s; }
 .pv-menu-tile .pv-icon { color: var(--accent-hi); flex: none; }
 .pv-menu-tile:active { background: var(--elev-2); }
 .pv-menu-tile:disabled { opacity: .35; }
-.pv-menu-tile-label { max-width: 100%; overflow-wrap: break-word; }
+/* words are never split ("Guarda…" stays whole): the menus that carry rows are wide enough */
+.pv-menu-tile-label { max-width: 100%; overflow-wrap: normal; word-break: keep-all; hyphens: none; }
 @media (max-height: 500px) {
-  .pv-menu-row-head { padding: 3px 12px 2px; }
-  .pv-menu-tile { min-height: 50px; padding: 4px 3px; gap: 3px; font-size: 11.5px; }
+  .pv-menu-row-head { padding: 2px 12px 1px; }
+  .pv-menu-tile { min-height: 46px; padding: 3px 2px; gap: 2px; }
 }

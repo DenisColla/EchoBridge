@@ -36,10 +36,12 @@
  *                                      call it (or choosePartner) before acting on a pair so the
  *                                      pair stays the one you directed. Saved with the scene.
  *   onPairChange(fn(a, b)) -> off()    after selection / characters / load / setPair changes
- *   choosePartner(anchor, {x, y, title = 'Con chi?', subtitle, remember = true, exclude})
+ *   choosePartner(anchor, {x, y, title = 'Con chi?', subtitle, remember = true, exclude, ask = 'auto'})
  *       -> Promise<character|null>     stage menu at (x, y) listing the other visible characters
  *                                      (nearest first, distance shown, current partner checked);
- *                                      the choice becomes the pair unless remember is false
+ *                                      the choice becomes the pair unless remember is false. With
+ *                                      one other person it resolves to it at once (ask: 'always'
+ *                                      shows the menu anyway); with nobody, a toast offers Aggiungi
  *   chooseCharacter({x, y, title, subtitle, current, exclude}) -> Promise<character|null>
  *   people() -> visible characters     byId(id) -> character | null
  *   addCharacter()                     opens Personaggi › Aggiungi (the empty state's button)
@@ -190,13 +192,18 @@ export function create(app, shell) {
     const m = stageMenu(items, { x, y, title, subtitle, width: 264 });
     return m.result.then((id) => byId(id));
   }
-  async function choosePartner(anchor, { x, y, title = 'Con chi?', subtitle, remember = true, exclude = [] } = {}) {
+  async function choosePartner(anchor, { x, y, title = 'Con chi?', subtitle, remember = true, exclude = [], ask = 'auto' } = {}) {
     const a = isChar(anchor) ? anchor : pair()[0];
     if (!a) return null;
     const others = people().filter((c) => c !== a && !(exclude || []).includes(c));
     if (!others.length) {
       toast('Serve un altro personaggio in scena', { kind: 'info', action: { label: 'Aggiungi', onClick: () => addCharacter() } });
       return null;
+    }
+    // only one other person: nothing to choose (ask 'always' still shows the menu)
+    if (others.length === 1 && ask !== 'always') {
+      if (remember) setPair(a, others[0]);
+      return others[0];
     }
     const cur = byId(partners.get(a.id)) || nearest(a, people());
     const c = await chooseCharacter({ x, y, title, subtitle: subtitle ?? a.name, current: cur, exclude: [a, ...(exclude || [])], from: a });
