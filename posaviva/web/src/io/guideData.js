@@ -626,6 +626,7 @@ export const TOPICS = [
     ],
     tips: [
       'Chi è seduto resta seduto e recita con busto, braccia e viso; le mani che tengono un oggetto lo tengono ancora.',
+      'Un momento sostituisce un gesto in corso: chi recita lascia l\'abbraccio o la stretta di mano.',
       'Ogni momento e ogni cambio di variante è un solo passo di [undo]. Le anteprime aspettano qualche secondo se qualcuno si sta ancora vestendo.',
       'Dal personaggio: tienilo premuto › **Recita…** e scegli il momento; l\'avviso offre **Varianti**.',
       { t: 'A voce: «Anna si volta», «Marco esita alla porta», «Anna sussurra a Marco», «discutono alla scrivania», «Marco è pensieroso», «Anna indica fuori campo», «Anna si appoggia al muro», «tira un sospiro di sollievo», «più marcato», «più accennato», «un\'altra variante».', when: hasVoice },
