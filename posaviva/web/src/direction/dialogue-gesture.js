@@ -133,10 +133,13 @@ function gestureTarget(kind, { S, L, F, left, s, toward, chin, chinN, face }) {
       B.copy(UP).multiplyScalar(0.92).addScaledVector(F, 0.25).add(out(-0.15)).normalize();
       A.copy(F).normalize();
       break;
-    case 'chin': { // chin resting on the hand (a thoughtful listener)
-      C.copy(chin).addScaledVector(chinN, 0.045 * (L / 0.55));
-      A.copy(chinN).negate();
-      B.copy(face).multiplyScalar(0.55).addScaledVector(UP, 0.6).add(out(-0.25)).normalize();
+    case 'chin': { // chin resting on the knuckles of a loose fist (a thoughtful listener)
+      const k = L / 0.62;
+      // the palm centre below the chin, a little in front of the throat; palm toward the neck,
+      // the bent fingers up: their knuckles carry the chin
+      C.copy(chin).addScaledVector(UP, -0.06 * k).addScaledVector(face, 0.005 * k);
+      A.copy(face).negate().addScaledVector(UP, -0.25).add(out(-0.15)).normalize();
+      B.copy(UP).multiplyScalar(0.9).addScaledVector(face, 0.2).normalize();
       break;
     }
     default: return null;
