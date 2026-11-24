@@ -72,6 +72,19 @@ These pseudo actions are not part of `plan.js` / `schema.js`: the cloud never se
 command (a composite command that mixes them with scene building goes to the parser / cloud,
 which report the Regia part as not understood).
 
+Inside Regia the matchers run by priority (highest first): Gesti `interactions` (5),
+Dialogo `dialogue-swap` (3), `dialogue-reply` / `-mutual` / `-unlink` / `-all` (2),
+`dialogue-talk` / `-react` / `-look` (1), then `shots`, `blocking`, `acting` and
+`dialogue-detail` (0). One owner per phrase:
+- whispering into someone's ear («Anna sussurra a Marco», «bisbiglia all'orecchio di…») and
+  arguing at a desk («discutono alla scrivania») are Recitazione beats, not a plain talk
+  (Dialogo keeps «risponde sottovoce» and the Sussurra face);
+- «scambia la battuta» / «ora parla lei» swap who speaks (Dialogo); «scambia i ruoli» redoes
+  the last gesture the other way round (Gesti), except during a dialogue whose two people
+  are not in contact, where it swaps who speaks;
+- «indica fuori campo» is a Recitazione beat (Inquadrature ignores «fuori campo», «in campo»,
+  «campo visivo»…); «primo piano di Anna» stays with the parser (focus).
+
 ## Conventions of the solver
 
 - LEFT / RIGHT are the viewer's (screen); FRONT / BEHIND follow the target's own front.
