@@ -306,6 +306,8 @@ export class GazeLinks {
   // ------------------------------------------------------------------ live updates
   _event(ch) {
     if (!ch || this.restoring) return;
+    // a take tried out and put back at once (Recitazione thumbnails): nothing to follow
+    if (this.dir.previewing) { this._seen.set(ch, ch.data); return; }
     // a scene / undo being loaded replaces ch.data before the pose events: what it shows was
     // staged when it was saved (our state follows on 'loaded')
     if (this._seen.get(ch) !== ch.data) { this._seen.set(ch, ch.data); return; }
@@ -318,7 +320,7 @@ export class GazeLinks {
   }
 
   _propChanged(prop) {
-    if (!prop || this.busy || this.restoring || !this.links.size) return;
+    if (!prop || this.busy || this.restoring || this.dir.previewing || !this.links.size) return;
     const list = [];
     for (const l of this.links.values()) if (l.to.k === 'prop' && l.to.id === prop.id) { const c = this.byId(l.who); if (c) list.push(c); }
     if (list.length) this.flush(list);
@@ -326,7 +328,7 @@ export class GazeLinks {
 
   /** the gaze of a linked character set elsewhere (Viso, another Regia action): the link goes */
   _faceChanged(e) {
-    if (this.busy || this.restoring || e.what !== 'gaze') return;
+    if (this.busy || this.restoring || this.dir.previewing || e.what !== 'gaze') return;
     const ch = e.character;
     if (!ch || !this.links.has(ch.id)) return;
     this.links.delete(ch.id);

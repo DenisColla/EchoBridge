@@ -175,18 +175,25 @@ export function install(app, dir) {
       const recsBefore = new Map(records);
       const release = app.history.hold();
       let url = null;
-      try {
-        const scratch = new Map(records);
-        playBeat(app, dir, scratch, { id: rec.beat, actor: ch, partner, vi, preview: true });
-        url = T.shoot(crop);
-      } catch (e) {
-        if (!e?.direction) console.warn('[acting] take preview', e);
-        url = null;
-      } finally {
-        for (const [c, s] of snaps) {
-          if (!app.characters.includes(c)) continue;
-          if (JSON.stringify(c.toJSON()) !== s) restoreSnapshot(app, c, JSON.parse(s));
+      // (dir.preview: the gaze links of Dialogo neither follow nor drop while a take is tried out)
+      const tryTake = () => {
+        try {
+          const scratch = new Map(records);
+          playBeat(app, dir, scratch, { id: rec.beat, actor: ch, partner, vi, preview: true });
+          url = T.shoot(crop);
+        } catch (e) {
+          if (!e?.direction) console.warn('[acting] take preview', e);
+          url = null;
+        } finally {
+          for (const [c, s] of snaps) {
+            if (!app.characters.includes(c)) continue;
+            if (JSON.stringify(c.toJSON()) !== s) restoreSnapshot(app, c, JSON.parse(s));
+          }
         }
+      };
+      try {
+        if (dir.preview) dir.preview(tryTake); else tryTake();
+      } finally {
         records = recsBefore;
         release(false);
         app.invalidate();

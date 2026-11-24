@@ -82,6 +82,9 @@
  *                                      inside another (a voice command running your action) joins
  *                                      the outer step; its errors go to the outer act
  *   fail(message)                      throws an error whose Italian message act() / voice show
+ *   preview(fn) -> fn()                a pose tried out and put back at once (take thumbnails): while
+ *                                      `previewing` is true, live re-aims (gaze links) and other
+ *                                      listeners of character events must do nothing
  *   registerState(key, {save() -> json | undefined, load(json | undefined)})
  *       per-section scene state: app.serialize().scene.direction = {v: 1, partners: {id: id},
  *       sections: {key: save()}}. load runs after a load / undo / redo once the characters exist
@@ -230,6 +233,13 @@ export function create(app, shell) {
   }
   const batch = (label, fn) => app.history.batch(label, fn);
   const fail = (message) => { throw new DirectionError(message); };
+  /** a pose tried out and put back at once (a take thumbnail): live re-aims and link bookkeeping
+   * of the other sections stay out of it (read dir.previewing in their event listeners) */
+  let previewing = 0;
+  function preview(fn) {
+    previewing++;
+    try { return fn(); } finally { previewing--; }
+  }
   /** a user action: one step, rolled back (no trace) when it throws; nested acts join the outer one */
   async function act(label, fn, { toast: showToast = true, rethrow = false } = {}) {
     if (acting > 0) {
@@ -430,7 +440,8 @@ export function create(app, shell) {
     // staging
     turnToward, faceEachOther, placeAt, turnBody,
     // undo, state, errors
-    step, batch, act, fail, registerState,
+    step, batch, act, fail, registerState, preview,
+    get previewing() { return previewing > 0; },
     // stage and hooks
     addOverlay,
     registerVoice: (hook) => voice.register(hook),
