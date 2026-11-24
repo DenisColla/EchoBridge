@@ -19,6 +19,7 @@ import {
   palmWorld, setFace, setGaze, lookAt, UP, separation, addAxis,
 } from './acting-body.js';
 import { findDoor, findTable, edgesOf, addDesk, findWall, standSpot } from './acting-find.js';
+import { applyPosePreset } from '../pose/library.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
@@ -300,10 +301,38 @@ def({
       if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
       return { side, ear, out: out.normalize() };
     };
+    // a seated whisperer and a standing listener: the listener comes beside the chair (facing the
+    // same way) and goes down to the whisperer's mouth
+    if (SA !== 'stand' && SB === 'stand') {
+      fresh(ch);
+      const sB = scaleOf(B);
+      const fA = rootForward(ch), latA = leftOf(fA);
+      const PA = dir.pelvisWorld(ch, new THREE.Vector3());
+      const toB = (B.root.position.x - PA.x) * latA.x + (B.root.position.z - PA.z) * latA.z >= 0 ? 1 : -1;
+      const want = PA.clone().addScaledVector(latA, toB * 0.5 * sB).addScaledVector(fA, 0.08 * sB);
+      const f = standSpot(app, B, want.x, want.z, { ignore: [ch] });
+      if (f.free && f.moved < 0.4) {
+        dir.placeAt(B, new THREE.Vector3(f.x, 0, f.z), Math.atan2(fA.x, fA.z), { check: false, label: 'recita', commit: false });
+        const earSide = toB > 0 ? 'R' : 'L'; // B stands on A's left: A is on B's right
+        const lips = vertexWorld(ch, LM.lips, new THREE.Vector3());
+        if (earOf(earSide).ear.y - lips.y > 0.3 * sB) { applyPosePreset(B, 'kneel_one', { mirror: earSide === 'L', keepHands: Object.values(busyLimbs(app, B)).includes('hold') }); fresh(B); }
+        bendDown(c, B, earSide, lips.y + 0.02 * s);
+        apart(c, B, ch, latA.clone().multiplyScalar(toB), ['arm', 'fore']);
+      }
+    }
     const sides = ['L', 'R'].map(earOf).sort((p, q) => hdist(p.ear, A0) - hdist(q.ear, A0)).map((e) => e.side);
-    // a listener taller than the whisperer can reach bends toward A (sideways, then forward)
+    // a listener taller than the whisperer can reach bends toward A (sideways, then forward); much
+    // taller (an adult and a child) goes down on one knee first
     const reachY = ch.root.position.y + mouthH + (vi === 2 ? 0.035 * s : 0.01 * s);
-    if (SA === 'stand' && SB === 'stand') bendDown(c, B, sides[0], reachY);
+    if (SA === 'stand' && SB === 'stand') {
+      const gap0 = earOf(sides[0]).ear.y - reachY;
+      if (gap0 > 0.3 * scaleOf(B)) {
+        // the knee on the floor is the one on A's side (the body opens toward the whisper)
+        applyPosePreset(B, 'kneel_one', { mirror: sides[0] === 'L', keepHands: Object.values(busyLimbs(app, B)).includes('hold') });
+        fresh(B);
+      }
+      bendDown(c, B, sides[0], reachY);
+    }
     let choice = null;
     for (const side of sides) {
       const E = earOf(side);
