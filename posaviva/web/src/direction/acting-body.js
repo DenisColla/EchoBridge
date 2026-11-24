@@ -359,6 +359,127 @@ export function palmWorld(app, ch, side, out = new THREE.Vector3()) {
   return app.posing.ik.effectorPoint(ch, 'hand.' + side, out);
 }
 
+// ---------------------------------------------------------------- body volumes (two people never overlap)
+// Each body as capsules along its bones (hips, belly, chest, head, upper / lower arms and legs)
+// with radii measured on its own rest mesh (any preset, sliders, scale), sampled as spheres.
+const CAPSULES = [
+  ['hips', 'spine05', 'spine03', ['root', 'spine05', 'spine04', 'pelvis.L', 'pelvis.R']],
+  ['belly', 'spine03', 'spine01', ['spine03', 'spine02']],
+  ['chest', 'spine01', 'neck01', ['spine01']],
+  ['head', 'head', '@head', ['head', 'neck03']],
+  ...['L', 'R'].flatMap((s) => [
+    ['arm.' + s, `upperarm01.${s}`, `lowerarm01.${s}`, [`upperarm01.${s}`, `upperarm02.${s}`]],
+    ['fore.' + s, `lowerarm01.${s}`, `wrist.${s}`, [`lowerarm01.${s}`, `lowerarm02.${s}`]],
+    ['thigh.' + s, `upperleg01.${s}`, `lowerleg01.${s}`, [`upperleg01.${s}`, `upperleg02.${s}`]],
+    ['shin.' + s, `lowerleg01.${s}`, `foot.${s}`, [`lowerleg01.${s}`, `lowerleg02.${s}`]],
+  ]),
+];
+const _radii = new WeakMap();
+function capsuleRadii(ch) {
+  const key = JSON.stringify([ch.presetId, ch.sliders]);
+  const c = _radii.get(ch);
+  if (c && c.key === key) return c.r;
+  const m = ch.model, P = ch.shapePositions, SI = m.skinIndex, SW = m.skinWeight;
+  const bi = (n) => m.boneIndex.get(n);
+  const J = (name, end = 'head') => { const i = bi(name); return i === undefined ? null : ch.jointPositions.get(m.bones[i][end]); };
+  const owner = new Map();
+  CAPSULES.forEach(([id, , , bones], k) => { for (const b of bones) { const i = bi(b); if (i !== undefined) owner.set(i, k); } });
+  const sum = new Float64Array(CAPSULES.length), cnt = new Uint32Array(CAPSULES.length);
+  const segs = CAPSULES.map(([, a, b]) => {
+    const A = J(a), B = b === '@head' ? J('head', 'tail') : J(b);
+    return A && B ? [A, B] : null;
+  });
+  const _p = new THREE.Vector3(), _ab = new THREE.Vector3(), _ap = new THREE.Vector3();
+  for (let v = 0; v < m.groupVertices[0].length; v += 2) {
+    const vi = m.groupVertices[0][v];
+    let best = -1, bw = 0;
+    for (let q = 0; q < 4; q++) { const w = SW[vi * 4 + q]; if (w > bw) { bw = w; best = SI[vi * 4 + q]; } }
+    const k = owner.get(best);
+    if (k === undefined || bw < 0.5 || !segs[k]) continue;
+    const [A, B] = segs[k];
+    _p.set(P[vi * 3], P[vi * 3 + 1], P[vi * 3 + 2]);
+    _ab.subVectors(B, A); _ap.subVectors(_p, A);
+    const t = clamp(_ap.dot(_ab) / Math.max(1e-8, _ab.lengthSq()), 0, 1);
+    sum[k] += _p.distanceTo(_v.copy(A).addScaledVector(_ab, t)); cnt[k]++;
+  }
+  const r = CAPSULES.map((_, k) => (cnt[k] ? (sum[k] / cnt[k]) * 0.92 : 0.05));
+  _radii.set(ch, { key, r });
+  return r;
+}
+
+/** World spheres of a posed body: [{id, c: Vector3, r}] (3 per capsule), fresh matrices. */
+export function bodySpheres(ch, skip = null) {
+  fresh(ch);
+  const R = capsuleRadii(ch), s = scaleOf(ch);
+  const out = [];
+  CAPSULES.forEach(([id, a, b], k) => {
+    if (skip && skip.some((x) => id.startsWith(x))) return;
+    const A = boneWorld(ch, a, new THREE.Vector3());
+    let B;
+    if (b === '@head') { // the top of the head: twice the head bone's middle
+      const i = ch.model.boneIndex.get('head'), bb = ch.model.bones[i];
+      const len = ch.jointPositions.get(bb.head).distanceTo(ch.jointPositions.get(bb.tail));
+      B = new THREE.Vector3(0, len, 0).applyMatrix4(ch.bones[i].matrixWorld);
+    } else B = boneWorld(ch, b, new THREE.Vector3());
+    for (const t of [0.15, 0.5, 0.85]) out.push({ id, c: A.clone().lerp(B, t), r: R[k] * s });
+  });
+  return out;
+}
+
+/**
+ * Smallest horizontal move of `a` along `dir` (unit, horizontal) that leaves no sphere of a
+ * inside one of b (with `margin`, clothes included). skipA / skipB: capsule id prefixes left out
+ * (a hand meant to touch the other). Returns the distance (m, 0 when already apart).
+ */
+export function separation(a, b, dir, { margin = 0.012, skipA = null, skipB = null } = {}) {
+  const SA = bodySpheres(a, skipA), SB = bodySpheres(b, skipB);
+  let need = 0;
+  for (const p of SA) for (const q of SB) {
+    const R = p.r + q.r + margin;
+    const dx = p.c.x - q.c.x, dy = p.c.y - q.c.y, dz = p.c.z - q.c.z;
+    if (dx * dx + dy * dy + dz * dz >= R * R) continue;
+    // solve |(d + t dir)| = R for the larger t (dir horizontal, the height difference stays)
+    const hh = R * R - dy * dy;
+    if (hh <= 0) continue;
+    const bdot = dx * dir.x + dz * dir.z, c = dx * dx + dz * dz - hh;
+    const disc = bdot * bdot - c;
+    if (disc < 0) continue;
+    const t = -bdot + Math.sqrt(disc);
+    if (t > need) need = t;
+  }
+  return need;
+}
+
+// ---------------------------------------------------------------- calibrated control axes
+const SIGN = {};
+/**
+ * Sign of a control axis such that + moves the eyes toward `ref` ('fwd': where the hips face,
+ * 'left': the character's left), measured once on the rig (same for every body).
+ */
+export function axisSign(app, ch, id, key, ref) {
+  const k0 = `${id}.${key}.${ref}`;
+  if (SIGN[k0]) return SIGN[k0];
+  const rig = app.posing.rig, ctrl = app.posing.controls.get(id), k = ctrl.axes.findIndex((a) => a.key === key);
+  const snap = ch.poseQuat.map((q) => q.clone());
+  const eyes = () => { rig.refreshAll(ch); return boneWorld(ch, 'eye.L', new THREE.Vector3()).add(boneWorld(ch, 'eye.R', _w)).multiplyScalar(0.5); };
+  const f = rootForward(ch, new THREE.Vector3()), L = leftOf(f, new THREE.Vector3());
+  const D = ref === 'left' ? L : f;
+  const a = eyes();
+  rig.write(ch, ctrl, k, rig.read(ch, ctrl, k) + 0.15, false);
+  const b = eyes();
+  ch.poseQuat.forEach((q, j) => q.copy(snap[j]));
+  rig.refreshAll(ch);
+  SIGN[k0] = b.sub(a).dot(D) >= 0 ? 1 : -1;
+  return SIGN[k0];
+}
+/** Adds deg (degrees, signed toward `ref`) to a control axis, within its limits. */
+export function addAxis(app, ch, id, key, ref, deg) {
+  const rig = app.posing.rig, ctrl = app.posing.controls.get(id);
+  const k = ctrl?.axes.findIndex((a) => a.key === key);
+  if (!ctrl || k < 0) return;
+  rig.write(ch, ctrl, k, rig.read(ch, ctrl, k) + deg * D2R * axisSign(app, ch, id, key, ref));
+}
+
 // ---------------------------------------------------------------- faces
 /**
  * Face of a beat: {preset, intensity, fine: {id: v}, mirror} scaled by k (the take's face

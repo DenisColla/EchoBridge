@@ -16,9 +16,9 @@ import * as THREE from 'three';
 import {
   VARIANTS, D2R, clamp, fresh, scaleOf, boneWorld, rootForward, leftOf, situation, busyLimbs, armBones, handBones,
   snapshotOf, restoreSnapshot, sigOf, blendDef, applyLayer, landmarks, vertexWorld, headFrame, placeHand, shapeHand,
-  palmWorld, setFace, setGaze, lookAt, UP,
+  palmWorld, setFace, setGaze, lookAt, UP, separation, addAxis,
 } from './acting-body.js';
-import { findDoor, findTable, edgesOf, addDesk, findWall } from './acting-find.js';
+import { findDoor, findTable, edgesOf, addDesk, findWall, standSpot } from './acting-find.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 
@@ -114,6 +114,21 @@ function play(ctx, ch, def, { mirror = false, touch = null, keep = [], stand = f
 
 /** Touch spec on a landmark for an authored side (applyLayer mirrors nothing: give the body side). */
 function touchOn(side, vertex, standoff) { return { [side]: [vertex, standoff] }; }
+
+/**
+ * A palm laid on the body at a landmark vertex: `standoff` m out along the skin normal (clothes,
+ * hand thickness), palm facing the skin, fingers up and across the body (`up` share of up).
+ */
+function handOnBody(app, ch, side, vertex, standoff, up = 0.6) {
+  const s = scaleOf(ch);
+  const n = new THREE.Vector3();
+  const P = vertexWorld(ch, vertex, new THREE.Vector3(), n);
+  n.normalize();
+  const L = leftOf(rootForward(ch));
+  const across = L.clone().multiplyScalar(side === 'R' ? 1 : -1); // the right hand reaches to the left
+  placeHand(app, ch, side, P.clone().addScaledVector(n, standoff * s), { palmDir: n.clone().negate(), fingerDir: UP.clone().multiplyScalar(up).addScaledVector(across, 1 - up) });
+  shapeHand(ch, side, 'open', 0.75);
+}
 
 // ---------------------------------------------------------------- the beats
 /**
@@ -216,8 +231,10 @@ def({
     if (!placed) dir.fail('Non c’è spazio davanti alla porta');
     const d = blendDef(NEUTRAL, DOOR, t, null, vi === 2 ? CHEST_HAND_R : null);
     const LM = landmarks(ch);
-    const touch = vi === 2 && !busy['hand.' + other(side)] ? touchOn(other(side), LM.sternum, 0.05) : null;
-    play(c, ch, d, { mirror: side === 'R', stand: true, touch });
+    const chestHand = vi === 2 && !busy['hand.' + other(side)];
+    play(c, ch, d, { mirror: side === 'R', stand: true });
+    // Marcata: the free hand pressed to the chest (palm on the sternum)
+    if (chestHand) { handOnBody(app, ch, other(side), LM.sternum, 0.035, 0.45); shapeHand(ch, other(side), 'half', 0.7); }
     const eff = 'hand.' + side;
     let onIt = false;
     if (vi === 0) {
@@ -250,7 +267,9 @@ def({
 });
 
 // --------------------------------------------------------------- Sussurra
-// Leans to the partner's ear, a cupped hand at the mouth; the partner listens, eyes aside.
+// Leans to the partner's ear, a cupped hand at the mouth; the partner listens, eyes aside. A tall
+// listener bends down to a short whisperer (and a short one stands on tiptoe in the strong take);
+// a whisperer standing over a seated listener bends from the hips. The two bodies never overlap.
 const WHISPER = {
   root: [-4, -4, 0], spine: [-6, 0, 0], neck: [-6, 0, 0],
   'clav.L': [-4, 0, -6], 'arm.L': [-62, -10, 26], 'fore.L': [-106, -20, 0], 'wrist.L': [0, 0, 8], 'hand.L': 'cup',
@@ -267,21 +286,25 @@ def({
     const LM = landmarks(ch);
     const SA = situation(dir, ch), SB = situation(dir, B);
     if (SA === 'lie') dir.fail(`${ch.name} è sdraiato: prima fallo alzare`);
-    // B's ear nearer to A, and the side it opens to
-    fresh(B);
-    const eL = vertexWorld(B, LM.earL, new THREE.Vector3()), eR = vertexWorld(B, LM.earR, new THREE.Vector3());
-    const A0 = dir.eyesWorld(ch, new THREE.Vector3());
-    const HB = dir.headWorld(B, new THREE.Vector3());
-    const tryEar = (ear) => {
-      const out = new THREE.Vector3(ear.x - HB.x, 0, ear.z - HB.z);
-      if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
-      return { ear, out: out.normalize() };
-    };
-    const ears = [eL, eR].sort((p, q) => hdist(p, A0) - hdist(q, A0)).map(tryEar);
     const mouthH = (dir.eyesWorld(ch, new THREE.Vector3()).y - ch.root.position.y) - 0.07 * s; // mouth over the floor (standing)
     const hips = hipHeight(ch);
+    // B's ear nearer to A, and the side it opens to
+    const A0 = dir.eyesWorld(ch, new THREE.Vector3());
+    const earOf = (side) => {
+      fresh(B);
+      const ear = vertexWorld(B, side === 'L' ? LM.earL : LM.earR, new THREE.Vector3());
+      const HB = dir.headWorld(B, new THREE.Vector3());
+      const out = new THREE.Vector3(ear.x - HB.x, 0, ear.z - HB.z);
+      if (out.lengthSq() < 1e-6) out.set(1, 0, 0);
+      return { side, ear, out: out.normalize() };
+    };
+    const sides = ['L', 'R'].map(earOf).sort((p, q) => hdist(p.ear, A0) - hdist(q.ear, A0)).map((e) => e.side);
+    // a listener taller than the whisperer can reach bends toward A (sideways, then forward)
+    const reachY = ch.root.position.y + mouthH + (vi === 2 ? 0.035 * s : 0.01 * s);
+    if (SA === 'stand' && SB === 'stand') bendDown(c, B, sides[0], reachY);
     let choice = null;
-    for (const E of ears) {
+    for (const side of sides) {
+      const E = earOf(side);
       const M = E.ear.clone().addScaledVector(E.out, 0.085 * Math.max(0.8, s));
       if (SA !== 'stand') { choice = { ...E, M, lean: 0, spot: null }; break; }
       // how far A bends forward to bring the mouth down to the ear (none when the ear is higher)
@@ -292,9 +315,11 @@ def({
       const leanC = Math.min(lean, 55 * D2R);
       const fwd = r * Math.sin(leanC) + 0.1 * s;
       const spot = new THREE.Vector3(M.x, floor, M.z).addScaledVector(E.out, fwd);
-      const fs = dir.freeSpot(ch, spot);
-      if (fs && hdist(fs.position, spot) < 0.12) { choice = { ...E, M, lean: leanC, spot: fs.position }; break; }
-      if (!choice) choice = { ...E, M, lean: leanC, spot: fs?.position || spot };
+      // (B is no obstacle here: the bodies are kept apart below, closer than footprints allow)
+      const f = standSpot(app, ch, spot.x, spot.z, { ignore: [B] });
+      const at = new THREE.Vector3(f.x, floor, f.z);
+      if (f.free && f.moved < 0.1) { choice = { ...E, M, lean: leanC, spot: at }; break; }
+      if (!choice) choice = { ...E, M, lean: leanC, spot: f.free ? at : spot };
     }
     const yaw = Math.atan2(-choice.out.x, -choice.out.z);
     if (SA === 'stand') {
@@ -310,22 +335,23 @@ def({
     let cup = (cam.x - A0.x) * L0.x + (cam.z - A0.z) * L0.z >= 0 ? 'L' : 'R';
     const busy = busyLimbs(app, ch);
     cup = freeHand(busy, cup);
-    const lean = choice.lean;
     // the lean is shared by the hips and the back (the back takes more), never past the limits
-    const leanDeg = lean / D2R;
-    const d = blendDef(NEUTRAL, WHISPER, t, { root: [-leanDeg * 0.38, 0, 0], spine: [-leanDeg * 0.5, 0, 0], neck: [-leanDeg * 0.12, 0, 0] });
-    if (!cup) { Object.assign(d, ARMS_DOWN_L); }
+    const leanDeg = choice.lean / D2R;
+    const tip = SA === 'stand' && vi === 2 && choice.M.y > reachY - 0.03 * s; // on tiptoe to reach up
+    const d = blendDef(NEUTRAL, WHISPER, t, { root: [-leanDeg * 0.38, 0, 0], spine: [-leanDeg * 0.5, 0, 0], neck: [-leanDeg * 0.12, 0, 0] },
+      tip ? { 'foot.LR': [-24, 0, 6], 'toes.LR': [30, 0, 0] } : null);
+    if (!cup) Object.assign(d, ARMS_DOWN_L);
     play(c, ch, d, { mirror: cup === 'R', armsFree: cup ? ['L'] : [] });
-    // correct the stance: the mouth where the ear is (one pass on the placement)
     if (SA === 'stand') {
+      // the mouth where the ear is (one pass on the placement), then never into B's body
       fresh(ch);
       const lips = vertexWorld(ch, LM.lips, new THREE.Vector3());
       const err = new THREE.Vector3(choice.M.x - lips.x, 0, choice.M.z - lips.z);
       if (err.length() > 0.02) {
         err.clampLength(0, 0.18 * s);
-        const p = ch.root.position.clone().add(err);
-        dir.placeAt(ch, p, ch.root.rotation.y, { check: false, label: 'recita', commit: false });
+        dir.placeAt(ch, ch.root.position.clone().add(err), ch.root.rotation.y, { check: false, label: 'recita', commit: false });
       }
+      apart(c, ch, B, rootForward(ch).negate(), ['arm', 'fore']);
     }
     // mouth to the ear: the head turns to it (the eyes look past it, down)
     headToward(c, ch, choice.ear, 1, SA === 'stand' ? 'head' : 'chest');
@@ -344,7 +370,7 @@ def({
     const free = cup ? other(cup) : null;
     if (vi === 2 && free && !busy['hand.' + free]) {
       fresh(B);
-      const near = choice.out.dot(leftOf(rootForward(B))) >= 0 ? 'L' : 'R';
+      const near = choice.side;
       const sh = boneWorld(B, `shoulder01.${near}`, new THREE.Vector3());
       const top = sh.clone().addScaledVector(UP, 0.075 * scaleOf(B)).addScaledVector(choice.out, 0.02);
       const r = app.posing.contacts.pinTo(ch, 'hand.' + free, top, UP.clone(), { keep: true, target: { character: B, bone: `shoulder01.${near}` } });
@@ -357,56 +383,66 @@ def({
     else lookAt(app, ch, H2.eyes.clone().addScaledVector(H2.fwd, 0.6).addScaledVector(H2.up, -0.25));
     setFace(app, ch, pick(vi, [{ fine: { lipsOut: 0.3, mouthOpen: 0.05, squint: 0.1 } }, { fine: { lipsOut: 0.45, mouthOpen: 0.1, squint: 0.2, browsInner: 0.18 } }, { fine: { lipsOut: 0.5, mouthOpen: 0.12, squint: 0.28, browsUp: 0.25, smile: 0.15 } }]));
     // B listens: the ear toward A, eyes aside (toward A, not at A)
-    listen(c, B, ch, choice.out, SB);
+    listen(c, B, choice.side, SB);
     return { text: `${ch.name} sussurra all’orecchio di ${B.name}` };
   },
 });
 function hdist(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
+/** Moves `a` along `dir` until its body clears b's (a few centimetres of clothes between them). */
+function apart(c, a, b, dir, skipA = null, skipB = null) {
+  const need = separation(a, b, dir, { skipA, skipB, margin: 0.014 * scaleOf(a) });
+  if (need > 0.004 && need < 0.6) {
+    c.dir.placeAt(a, a.root.position.clone().addScaledVector(dir, need), a.root.rotation.y, { check: false, label: 'recita', commit: false });
+  }
+  return need;
+}
+
+/**
+ * A standing listener lowers the ear on `side` to height y: a sideways bend of the back and the
+ * neck toward that side, then a little forward bend (limits respected). Pose applied.
+ */
+function bendDown(c, B, side, y) {
+  const { app, dir } = c;
+  const LM = landmarks(B);
+  const v = side === 'L' ? LM.earL : LM.earR;
+  const sg = side === 'L' ? 1 : -1;
+  const earY = () => { app.posing.rig.refreshAll(B); return vertexWorld(B, v, _v).y; };
+  let gap = earY() - y;
+  if (gap < 0.03) return 0;
+  let lat = 0, flex = 0;
+  for (let it = 0; it < 4 && gap > 0.012; it++) {
+    // degrees per metre of drop: about 1 / (ear height over the hips)
+    const r = Math.max(0.3, earY() - dir.pelvisWorld(B, _w).y);
+    const want = (gap / r) / D2R;
+    const dl = clamp(want * 0.7, 0, 24 - lat), df = clamp(want * 0.5, 0, 22 - flex);
+    if (dl + df < 0.3) break;
+    lat += dl; flex += df;
+    addAxis(app, B, 'chest', 'lat', 'left', sg * dl * 0.55);
+    addAxis(app, B, 'abdomen', 'lat', 'left', sg * dl * 0.25);
+    addAxis(app, B, 'neck', 'lat', 'left', sg * dl * 0.2);
+    addAxis(app, B, 'chest', 'flex', 'fwd', df * 0.6);
+    addAxis(app, B, 'abdomen', 'flex', 'fwd', df * 0.4);
+    gap = earY() - y;
+  }
+  B.applyPose();
+  return lat + flex;
+}
+
 /** The partner listening to a whisper: head tilt toward the whisperer, eyes aside, a little lean in. */
-function listen(c, B, A, earOut, SB) {
+function listen(c, B, side, SB) {
   const { app, vi } = c;
-  const rig = app.posing.rig, C = app.posing.controls;
-  fresh(B);
-  const LB = leftOf(rootForward(B));
-  const toA = earOut.dot(LB) >= 0 ? 1 : -1; // +1: A is on B's left
-  const add = (id, deg) => {
-    const ctrl = C.get(id), k = ctrl?.axes.findIndex((a) => a.key === 'lat');
-    if (!ctrl || k < 0) return;
-    rig.write(B, ctrl, k, rig.read(B, ctrl, k) + deg * D2R * latSign(app, B, id));
-  };
+  const toA = side === 'L' ? 1 : -1; // +1: A is on B's left
   if (SB !== 'lie' && vi > 0) {
     // the ear toward the whisper: head and neck bend toward A, Marcata leans the chest in too
-    add('head', toA * pick(vi, [0, 7, 11]));
-    add('neck', toA * pick(vi, [0, 3, 5]));
-    if (vi === 2) add('chest', toA * 5);
-    rig.refreshAll(B);
+    addAxis(app, B, 'head', 'lat', 'left', toA * pick(vi, [0, 7, 11]));
+    addAxis(app, B, 'neck', 'lat', 'left', toA * pick(vi, [0, 3, 5]));
+    if (vi === 2) addAxis(app, B, 'chest', 'lat', 'left', toA * 4);
+    app.posing.rig.refreshAll(B);
     B.applyPose();
   }
   setGaze(app, B, toA * pick(vi, [0.55, 0.62, 0.72]), pick(vi, [-0.12, -0.18, -0.05]));
   setFace(app, B, pick(vi, [{ fine: { browsUp: 0.14 } }, { fine: { browsUp: 0.22, browsInner: 0.15, lipsTight: 0.15 } }, { preset: 'surprised', intensity: 0.45, fine: { browsInner: 0.2 } }]));
-}
-
-/** Sign of a control's 'lat' axis such that + bends the head's top toward the character's left (measured once). */
-const LAT = {};
-function latSign(app, ch, id) {
-  if (LAT[id]) return LAT[id];
-  const rig = app.posing.rig, ctrl = app.posing.controls.get(id), k = ctrl.axes.findIndex((a) => a.key === 'lat');
-  const snap = ch.poseQuat.map((q) => q.clone());
-  const i = ch.model.boneIndex.get('head');
-  const lean = () => {
-    rig.refreshAll(ch);
-    const m = new THREE.Matrix4().copy(ch.bones[i].matrixWorld).multiply(new THREE.Matrix4().copy(ch.restGlobal[i]).invert());
-    const up = new THREE.Vector3(0, 1, 0).transformDirection(m), f = rootForward(ch);
-    return up.x * f.z - up.z * f.x; // up . left
-  };
-  const a = lean();
-  rig.write(ch, ctrl, k, rig.read(ch, ctrl, k) + 0.1, false);
-  const b = lean();
-  ch.poseQuat.forEach((q, j) => q.copy(snap[j]));
-  rig.refreshAll(ch);
-  LAT[id] = b >= a ? 1 : -1;
-  return LAT[id];
 }
 
 // --------------------------------------------------------------- Discute alla scrivania
@@ -459,27 +495,36 @@ def({
     away.normalize();
     const gapA = pick(vi, [0.3, 0.33, 0.36]) * s;
     const order = edges.map((e) => ({ e, score: -e.out.dot(away) })).sort((p, q) => q.score - p.score).map((x) => x.e);
+    // a free spot along an edge (sliding along it when its middle is taken: a chair, a person);
+    // the table itself is no obstacle (leaning on it is the point), its edge stays in front
+    const spotAt = (who, e, gap, others) => {
+      const half = Math.max(0, e.half - 0.16 * scaleOf(who));
+      for (const k of [0, 0.5, -0.5, 1, -1]) {
+        if (Math.abs(k) * half > e.half) continue;
+        const want = e.mid.clone().setY(0).addScaledVector(e.out, gap).addScaledVector(e.lat, k * half);
+        const f = standSpot(app, who, want.x, want.z, { ignore: [table.prop, ...others] });
+        if (!f.free || f.moved > 0.08) continue;
+        const lat = (f.x - e.mid.x) * e.lat.x + (f.z - e.mid.z) * e.lat.z;
+        if (Math.abs(lat) > half + 0.02) continue;
+        return { pos: new THREE.Vector3(f.x, 0, f.z), lat };
+      }
+      return null;
+    };
     let edgeA = null, spotA = null;
-    for (const e of order) {
-      const want = e.mid.clone().setY(0).addScaledVector(e.out, gapA);
-      const fs = dir.freeSpot(ch, want);
-      if (fs && hdist(fs.position, want) < 0.15) { edgeA = e; spotA = fs.position; break; }
-    }
-    if (!edgeA) dir.fail(`Non c’è spazio libero ${table.label === 'Scrivania' ? 'alla scrivania' : 'al tavolo'}`);
+    for (const e of order) { spotA = spotAt(ch, e, gapA, bStays ? [] : B ? [B] : []); if (spotA) { edgeA = e; break; } }
+    if (!edgeA) dir.fail(`Non c’è spazio libero ${deskWord(table)}`);
     const yawA = Math.atan2(-edgeA.out.x, -edgeA.out.z);
-    dir.placeAt(ch, spotA, yawA, { check: false, label: 'recita', commit: false });
+    dir.placeAt(ch, spotA.pos, yawA, { check: false, label: 'recita', commit: false });
     // B across the table (standing), unless it sits at it already
     let edgeB = null;
     if (B && !bStays) {
       const ordB = edges.filter((e) => e !== edgeA).sort((p, q) => p.out.dot(edgeA.out) - q.out.dot(edgeA.out));
       for (const e of ordB) {
-        const want = e.mid.clone().setY(0).addScaledVector(e.out, 0.48 * scaleOf(B));
-        const fs = dir.freeSpot(B, want);
-        if (fs && hdist(fs.position, want) < 0.25) {
-          edgeB = e;
-          dir.placeAt(B, fs.position, Math.atan2(-e.out.x, -e.out.z), { check: false, label: 'recita', commit: false });
-          break;
-        }
+        const sp = spotAt(B, e, 0.46 * scaleOf(B), []);
+        if (!sp) continue;
+        edgeB = e;
+        dir.placeAt(B, sp.pos, Math.atan2(-e.out.x, -e.out.z), { check: false, label: 'recita', commit: false });
+        break;
       }
     }
     // A: the lean (hips and back), then both palms on the top (contacts on the table)
@@ -487,15 +532,30 @@ def({
     play(c, ch, d, { stand: true });
     const inward = edgeA.out.clone().negate();
     const wide = pick(vi, [0.17, 0.2, 0.25]) * s;
+    // the palms go on a free part of the top (not on the laptop, the cup, the papers)
+    const onTop = (app.props?.props || []).filter((q) => q !== table.prop && !q.hold && q.root.visible && Math.abs(q.worldBox(new THREE.Box3()).min.y - table.top.y) < 0.06)
+      .map((q) => q.worldBox(new THREE.Box3()).expandByScalar(0.045));
+    const ray = new THREE.Raycaster();
+    const onTable = (p) => { ray.set(new THREE.Vector3(p.x, table.top.y + 0.3, p.z), new THREE.Vector3(0, -1, 0)); ray.far = 0.36; const h = ray.intersectObjects(table.prop.meshes, false)[0]; return !!h && Math.abs(h.point.y - table.top.y) < 0.04; };
+    const L = leftOf(inward);
+    let pinned = 0;
     for (const [sd, sg] of [['L', 1], ['R', -1]]) {
-      const L = leftOf(inward);
-      const pt = edgeA.mid.clone().addScaledVector(inward, pick(vi, [0.1, 0.12, 0.14]) * s).addScaledVector(L, sg * wide);
-      // (keep the palm along the edge where the top is shorter)
+      const base = edgeA.mid.clone().addScaledVector(edgeA.lat, spotA.lat);
+      let pt = null;
+      for (const [inw, dw] of [[0, 0], [0.04, 0], [0, 0.07], [0.04, 0.07], [0, -0.06], [-0.03, 0.12], [0.08, 0.12], [-0.04, 0]]) {
+        const q = base.clone().addScaledVector(inward, (pick(vi, [0.1, 0.12, 0.14]) + inw) * s).addScaledVector(L, sg * (wide + dw * s));
+        q.y = table.top.y;
+        if (onTop.some((b) => b.containsPoint(_v.set(q.x, b.min.y + 0.01, q.z)))) continue;
+        if (!onTable(q)) continue;
+        pt = q; break;
+      }
+      if (!pt) continue; // nowhere free for this hand: it stays as the lean left it
       pt.y = table.top.y + 0.012;
       const r = app.posing.contacts.pinTo(ch, 'hand.' + sd, pt, UP.clone(), { keep: true, target: { prop: table.prop }, tangent: inward });
-      if (!r?.ok) app.posing.contacts.remove(ch, 'hand.' + sd);
+      if (!r?.ok) app.posing.contacts.remove(ch, 'hand.' + sd); else pinned++;
       shapeHand(ch, sd, 'open', 0.9);
     }
+    if (!pinned) dir.fail('Le mani non arrivano sul piano: troppe cose sopra');
     ch.applyPose();
     const look = B ? dir.eyesWorld(B, new THREE.Vector3()) : cameraPoint(app);
     headToward(c, ch, look, 1);
@@ -563,7 +623,9 @@ def({
     if (!hand) dir.fail(`${ch.name} ha le mani occupate`);
     const LM = landmarks(ch);
     // Accennata: only the hand to the chin (the other arm hangs); Marcata: a deeper tilt
-    const d = blendDef(NEUTRAL, THINK, t, vi === 2 ? { head: [-3, 4, 4], spine: [-2, 0, 0] } : null, vi === 0 ? ARMS_DOWN_R : null);
+    // (the hand at the chin is placed whole in every take: a half-way arm is too far for the touch)
+    const chinArm = { 'arm.L': THINK['arm.L'], 'fore.L': THINK['fore.L'], 'wrist.L': THINK['wrist.L'], 'hand.L': 'half' };
+    const d = blendDef(NEUTRAL, THINK, t, vi === 2 ? { head: [-3, 4, 4], spine: [-2, 0, 0] } : null, vi === 0 ? { ...ARMS_DOWN_R, ...chinArm } : chinArm);
     const chinSide = hand;
     play(c, ch, d, { mirror: hand === 'R', armsFree: vi === 0 ? ['L'] : ['L', 'R'], touch: touchOn(chinSide, LM.chin, pick(vi, [0.06, 0.055, 0.05])) });
     // eyes up and to the side of the tilt
@@ -692,7 +754,11 @@ def({
     const hand = vi > 0 ? freeHand(busy, 'R') : null;
     const LM = landmarks(ch);
     const d = blendDef(NEUTRAL, RELIEF, t, vi === 2 ? { head: [6, 0, 0], neck: [4, 0, 0] } : null, hand ? HEART_R : null);
-    if (S !== 'lie') play(c, ch, d, { mirror: hand === 'L', armsFree: hand ? ['R'] : [], touch: hand ? touchOn(hand, hand === 'R' ? LM.heartL : LM.heartR, 0.035) : null });
+    if (S !== 'lie') {
+      play(c, ch, d, { mirror: hand === 'L', armsFree: hand ? ['R'] : [] });
+      // the palm flat on the heart (the other side of the chest), fingers up and across
+      if (hand) handOnBody(app, ch, hand, hand === 'R' ? LM.heartL : LM.heartR, 0.03, vi === 2 ? 0.75 : 0.55);
+    }
     setGaze(app, ch, 0, 0.25);
     setFace(app, ch, pick(vi, [{ fine: { closeL: 0.35, closeR: 0.35, mouthOpen: 0.06 } }, { preset: 'happy', intensity: 0.25, fine: { closeL: 0.6, closeR: 0.6, mouthOpen: 0.12, lipsOut: 0.12 } }, { preset: 'happy', intensity: 0.35, fine: { closeL: 0.85, closeR: 0.85, mouthOpen: 0.2, lipsOut: 0.22, browsInner: 0.3 } }]));
     return { text: `${ch.name} tira un sospiro di sollievo` };

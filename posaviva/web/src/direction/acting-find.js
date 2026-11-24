@@ -6,7 +6,7 @@
 // by addDesk, inside the caller's undo step).
 import * as THREE from 'three';
 import { affordancesOf } from '../props/actions.js';
-import { topOf, obstacles, findFree, footprintOf, E } from '../voice/spatial.js';
+import { topOf, obstacles, findFree, footprintOf, E, roomAt, toRoom } from '../voice/spatial.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -167,6 +167,23 @@ export function addDesk(app, a, b) {
   M.ground?.(p);
   p.root.updateWorldMatrix(true, true);
   return tableOf(p);
+}
+
+// ---------------------------------------------------------------- free standing spots
+/**
+ * Nearest spot where ch can stand near (x, z): props, other characters and animals avoided except
+ * `ignore` (the table one leans on, the person one whispers to: closeness to them is the point),
+ * inside the room it is in. {x, z, free, moved (m)}.
+ */
+export function standSpot(app, ch, x, z, { ignore = [], dir = null } = {}) {
+  const s = ch.root.scale.y || 1;
+  const held = (app.props?.props || []).filter((p) => p.hold && p.hold.ch === ch);
+  const obs = obstacles(app, new Set([ch, ...held, ...ignore]));
+  const room = roomAt(app, x, z);
+  const inRoom = room && (() => { const l = toRoom(room, x, z); return Math.abs(l.x) <= room.W / 2 && Math.abs(l.z) <= room.D / 2; })();
+  const fp = { cx: 0, cz: 0, hx: 0.19 * s, hz: 0.19 * s, yaw: 0 };
+  const f = findFree(app, x, z, fp, { obstacles: obs, step: 0.06, room: inRoom ? room : null, ...(dir ? { dx: dir.x, dz: dir.z } : {}) });
+  return { x: f.x, z: f.z, free: f.free, moved: Math.hypot(f.x - x, f.z - z) };
 }
 
 // ---------------------------------------------------------------- walls
