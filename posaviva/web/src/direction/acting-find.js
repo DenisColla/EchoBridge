@@ -6,7 +6,7 @@
 // by addDesk, inside the caller's undo step).
 import * as THREE from 'three';
 import { affordancesOf } from '../props/actions.js';
-import { topOf, obstacles, findFree, footprintOf, E, roomAt, toRoom } from '../voice/spatial.js';
+import { topOf, obstacles, findFree, footprintOf, E, roomAt, toRoom, overlap } from '../voice/spatial.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
 const hdist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -84,10 +84,31 @@ function doorOf(app, p, from) {
   return null;
 }
 
-/** Nearest door within `max` m of ch (horizontal, to the middle of the doorway), or null. */
+/**
+ * What stands in the way of a doorway (a cabinet pushed against it, a sofa), or null: a strip
+ * 0.15–0.7 m in front of the door, across the middle of its width, against the obstacles
+ * (the character herself, the door, its wall and the room are not obstacles).
+ */
+function doorBlocker(app, door, ch) {
+  const ignore = new Set([ch, door.prop]);
+  for (const p of app.props?.props || []) if (p.type?.id === 'stanza') ignore.add(p);
+  const c = door.center.clone().addScaledVector(door.normal, 0.42);
+  const fp = { cx: c.x, cz: c.z, hx: Math.max(0.15, door.width * 0.32), hz: 0.27, yaw: Math.atan2(-door.xDir.z, door.xDir.x) };
+  for (const o of obstacles(app, ignore)) {
+    if (o.obj === ch || !o.obj?.type) continue; // people move; furniture does not
+    if (overlap(fp, o.fp, 0)) return o.obj;
+  }
+  return null;
+}
+
+/**
+ * Nearest usable door within `max` m of ch (horizontal, to the middle of the doorway), or null.
+ * A doorway blocked by furniture is passed over for the next one; when every door around is
+ * blocked the nearest comes back with `blocked` set to the prop in the way.
+ */
 export function findDoor(app, ch, { max = 7 } = {}) {
   const from = ch.root.position;
-  let best = null, bd = max;
+  const all = [];
   for (const p of visibleProps(app)) {
     const id = p.type?.id;
     if (id !== 'porta' && id !== 'stanza' && id !== 'muro') continue;
@@ -95,9 +116,14 @@ export function findDoor(app, ch, { max = 7 } = {}) {
     try { d0 = doorOf(app, p, from); } catch (e) { console.warn('[acting] door', e); d0 = null; }
     if (!d0) continue;
     const d = hdist(d0.center, from);
-    if (d < bd) { bd = d; best = d0; }
+    if (d < max) all.push([d, d0]);
   }
-  return best;
+  all.sort((a, b) => a[0] - b[0]);
+  for (const [, d0] of all) {
+    d0.blocked = doorBlocker(app, d0, ch);
+    if (!d0.blocked) return d0;
+  }
+  return all.length ? all[0][1] : null;
 }
 
 // ---------------------------------------------------------------- desks and tables
@@ -188,46 +214,72 @@ export function standSpot(app, ch, x, z, { ignore = [], dir = null } = {}) {
 // ---------------------------------------------------------------- walls
 const _ray = new THREE.Raycaster();
 /**
- * Nearest vertical surface around ch at chest height within `max` m: {point, normal (horizontal,
- * toward the character), distance, prop} | null. Rays against every visible prop (room walls,
- * wardrobes, buildings, vehicles…); flat things (rugs, floors) and held props are skipped.
+ * Vertical surfaces around ch at chest height within `max` m, nearest first: [{point, normal
+ * (horizontal, toward the character), distance, prop}]. Rays against every visible prop (room
+ * walls, wardrobes, buildings, vehicles…); on each ray the first surface that is a wall worth
+ * leaning on wins, so open or low things in front of it (a whiteboard on legs, a desk, a plant)
+ * are looked past. Flat things (rugs, floors) and held props are skipped.
  */
-export function findWall(app, ch, { max = 2.6, exclude = [] } = {}) {
+export function findWalls(app, ch, { max = 4, exclude = [] } = {}) {
   const meshes = [];
   for (const p of visibleProps(app)) {
     if (exclude.includes(p)) continue;
     p.root.updateWorldMatrix(true, true);
     for (const m of p.meshes || []) meshes.push(m);
   }
-  if (!meshes.length) return null;
+  if (!meshes.length) return [];
   const s = ch.root.scale.y || 1;
   const O = new THREE.Vector3(ch.root.position.x, ch.root.position.y + 1.05 * s, ch.root.position.z);
-  let best = null;
+  const D = new THREE.Vector3();
+  const found = [];
   const N = 32;
   for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;
-    _ray.set(O, _v.set(Math.sin(a), 0, Math.cos(a)));
+    D.set(Math.sin(a), 0, Math.cos(a));
+    _ray.set(O, D);
     _ray.far = max;
-    const hit = _ray.intersectObjects(meshes, false)[0];
-    if (!hit || !hit.face) continue;
-    const n = _w.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
-    if (Math.abs(n.y) > 0.35) continue;
-    n.y = 0; n.normalize();
-    if (n.dot(_ray.ray.direction) > 0) n.negate(); // toward the character
-    // a wall worth leaning on: still there half a metre lower and higher (not a table edge)
-    const ok = [-0.45, 0.4].every((dy) => {
-      _ray.set(_v.set(O.x, O.y + dy * s, O.z), _ray.ray.direction.clone());
-      _ray.far = hit.distance + 0.12;
-      return !!_ray.intersectObjects(meshes, false)[0];
-    });
-    if (!ok) continue;
-    if (!best || hit.distance < best.distance) {
+    for (const hit of _ray.intersectObjects(meshes, false)) {
+      if (!hit.face) continue;
+      const n = _w.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+      if (Math.abs(n.y) > 0.35) continue;
+      n.y = 0; n.normalize();
+      if (n.dot(D) > 0) n.negate(); // toward the character
+      // a wall worth leaning on: still there half a metre lower and higher, at the same depth
+      // (not a table edge, not a board on legs)
+      const d0 = hit.distance;
+      const ok = [-0.45, 0.4].every((dy) => {
+        _ray.set(_v.set(O.x, O.y + dy * s, O.z), D);
+        _ray.far = d0 + 0.12;
+        return _ray.intersectObjects(meshes, false).some((h) => h.distance > d0 - 0.12);
+      });
+      if (!ok) continue;
       let prop = null;
       for (let o = hit.object; o && !prop; o = o.parent) prop = (app.props?.props || []).find((q) => q.root === o) || null;
-      best = { point: hit.point.clone(), normal: n.clone(), distance: hit.distance, prop };
+      found.push({ point: hit.point.clone(), normal: n.clone(), distance: d0, prop });
+      break;
     }
   }
-  return best;
+  found.sort((x, y) => x.distance - y.distance);
+  // one candidate per stretch of wall (neighbouring rays on the same plane are the same choice)
+  const out = [];
+  for (const w of found) {
+    const same = out.some((k) => k.normal.dot(w.normal) > 0.97 && k.point.distanceTo(w.point) < 0.7
+      && Math.abs((w.point.x - k.point.x) * k.normal.x + (w.point.z - k.point.z) * k.normal.z) < 0.05);
+    if (!same) out.push(w);
+  }
+  return out;
+}
+/** The nearest of findWalls, or null. */
+export function findWall(app, ch, opts) { return findWalls(app, ch, opts)[0] || null; }
+
+/** Distance to the first prop surface from `from` along `dirV` within `far` m, or null. */
+export function surfaceAhead(app, from, dirV, far) {
+  const meshes = [];
+  for (const p of visibleProps(app)) for (const m of p.meshes || []) meshes.push(m);
+  _ray.set(from, dirV);
+  _ray.far = far;
+  const hit = _ray.intersectObjects(meshes, false)[0];
+  return hit ? hit.distance : null;
 }
 
 /** Ground height under (x, z) like the rest of Regia (landscape, exterior pieces). */

@@ -18,7 +18,7 @@ import {
   snapshotOf, restoreSnapshot, sigOf, blendDef, applyLayer, landmarks, vertexWorld, headFrame, placeHand, shapeHand,
   palmWorld, setFace, setGaze, lookAt, UP, separation, addAxis,
 } from './acting-body.js';
-import { findDoor, findTable, edgesOf, addDesk, findWall, standSpot } from './acting-find.js';
+import { findDoor, findTable, edgesOf, addDesk, findWalls, surfaceAhead, standSpot } from './acting-find.js';
 import { applyPosePreset } from '../pose/library.js';
 
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -197,8 +197,9 @@ def({
     const lookT = () => (c.partner ? dir.eyesWorld(c.partner, new THREE.Vector3()) : cameraPoint(app));
     const face = pick(vi, [{ fine: { browsInner: 0.35, lipsTight: 0.25 } }, { preset: 'scared', intensity: 0.22, fine: { browsInner: 0.35, lipsTight: 0.2 } }, { preset: 'scared', intensity: 0.48, fine: { browsInner: 0.45, mouthOpen: 0.06 } }]);
     const busy = busyLimbs(app, ch);
-    if (!door) {
-      // no door around: a hesitation on the spot (a hand half raised, weight back, a look back)
+    if (!door || door.blocked) {
+      // no door around (or furniture in front of it): a hesitation on the spot (a hand half raised,
+      // weight back, a look back)
       const S = situation(dir, ch);
       const hand = freeHand(busy, 'L');
       const d = blendDef(NEUTRAL, DOOR, t);
@@ -213,7 +214,8 @@ def({
       }
       headToward(c, ch, lookT(), pick(vi, [0.75, 0.92, 1]));
       setFace(app, ch, face);
-      return { text: `${ch.name} esita`, info: 'Nessuna porta qui vicino: esita sul posto' };
+      const what = door?.blocked?.type?.label;
+      return { text: `${ch.name} esita`, info: door ? `${what ? `${what[0].toUpperCase()}${what.slice(1)} davanti` : 'Qualcosa davanti'} alla porta: esita sul posto` : 'Nessuna porta qui vicino: esita sul posto' };
     }
     // stand before the door on the handle side: the handle comes to the hand of that side
     const f = door.normal.clone().negate(); // facing the door
@@ -229,8 +231,9 @@ def({
     // the hesitant body is turned a little from the door, away from the hand
     const yaw = Math.atan2(f.x, f.z) + (side === 'L' ? -1 : 1) * pick(vi, [4, 8, 12]) * D2R;
     // (the door itself is no obstacle: its open leaf's box covers the space in front of it)
+    // (a cabinet or a plant beside the door may push the spot aside: the arm still reaches out)
     const spot = standSpot(app, ch, want.x, want.z, { ignore: [door.prop] });
-    if (!spot.free || spot.moved > 0.35 * s) dir.fail('Non c’è spazio davanti alla porta');
+    if (!spot.free || spot.moved > 0.6 * s) dir.fail('Non c’è spazio davanti alla porta');
     dir.placeAt(ch, new THREE.Vector3(spot.x, 0, spot.z), yaw, { check: false, label: 'recita', commit: false });
     const d = blendDef(NEUTRAL, DOOR, t, null, vi === 2 ? CHEST_HAND_R : null);
     const LM = landmarks(ch);
@@ -259,13 +262,24 @@ def({
       shapeHand(ch, side, 'open', 0.8);
     }
     if (vi > 0 && !onIt) {
-      // out of reach after all (a crowded doorway): no contact left hanging
+      // out of reach after all (a crowded doorway): no contact left hanging, the hand reaches
+      // toward it as far as the arm goes
       app.posing.contacts.remove(ch, eff);
       ch.applyPose();
+      fresh(ch);
+      const sh = boneWorld(ch, `upperarm01.${side}`, new THREE.Vector3());
+      const toG = grip.clone().sub(sh);
+      const far = Math.min(toG.length(), 0.92 * armLength(ch, side));
+      placeHand(app, ch, side, sh.clone().addScaledVector(toG.normalize(), far), { palmDir: door.normal.clone().negate(), fingerDir: UP.clone().addScaledVector(f, 0.4) });
+      shapeHand(ch, side, 'half', 0.6);
     }
     headToward(c, ch, lookT(), pick(vi, [0.75, 0.92, 1]), vi === 2 ? 'chest' : 'head');
     setFace(app, ch, face);
-    return { text: `${ch.name} esita alla porta`, info: door.handle && !door.open ? 'Mano sulla maniglia' : 'Mano sullo stipite' };
+    const handle = door.handle && !door.open;
+    const info = vi === 0 ? (handle ? 'Mano verso la maniglia' : 'Mano verso lo stipite')
+      : onIt ? (handle ? 'Mano sulla maniglia' : 'Mano sullo stipite')
+      : (handle ? 'La mano non arriva alla maniglia' : 'La mano non arriva allo stipite') + ': la tende verso la porta';
+    return { text: `${ch.name} esita alla porta`, info };
   },
 });
 
@@ -744,7 +758,7 @@ def({
 
 // --------------------------------------------------------------- Si appoggia al muro
 const WALL = [
-  { root: [3, -4, 0], spine: [0, 0, 2], neck: [-2, 0, 0], head: [-2, 8, 4], 'clav.LR': [6, 0, 4], 'thigh.R': [0, -8, -3], 'thigh.L': [6, -14, 5], 'knee.L': -8, 'hand.LR': 'relaxed' },
+  { root: [3, -4, 0], spine: [0, 0, 2], neck: [-2, 0, 0], head: [-2, 8, 4], 'clav.LR': [6, 0, 4], 'arm.LR': [10, 8, 40], 'fore.LR': [16, 8, 0], 'wrist.LR': [0, 0, -4], 'thigh.R': [0, -8, -3], 'thigh.L': [6, -14, 5], 'knee.L': -8, 'hand.LR': 'relaxed' },
   { root: [10, 2, 0], spine: [-4, 0, 3], neck: [-6, 0, 0], head: [-4, -10, 4], 'clav.LR': [8, 0, 4], 'arm.L': [18, 10, 36], 'fore.L': [20, 0, 0], 'arm.R': [14, 14, 34], 'fore.R': [16, 0, 0], 'wrist.LR': [0, 0, -6], 'hand.LR': 'relaxed', 'thigh.R': [-6, -8, -2], 'thigh.L': [30, -22, 6], 'knee.L': -80, 'foot.L': [-16, 0, 0] },
   { root: [10, 2, 0], spine: [-2, 0, 4], neck: [6, 0, 0], head: [6, -12, 6], ...ARMS_CROSSED, 'thigh.R': [-6, -8, -2], 'thigh.L': [32, -24, 6], 'knee.L': -84, 'foot.L': [-16, 0, 0] },
 ];
@@ -754,14 +768,27 @@ def({
   run(c) {
     const { app, dir, ch, vi } = c;
     const s = scaleOf(ch);
-    const w = findWall(app, ch);
-    if (!w) dir.fail('Nessun muro qui vicino');
+    const walls = findWalls(app, ch);
+    if (!walls.length) dir.fail('Nessun muro qui vicino');
+    // the nearest stretch of wall with room in front of it; along the wall when the spot right
+    // behind the character is taken (a chair, a plant, a whiteboard), as long as the wall goes on
+    let w = null, f = null;
+    for (const cand of walls.slice(0, 8)) {
+      const n = cand.normal;
+      const want = new THREE.Vector3(cand.point.x, 0, cand.point.z).addScaledVector(n, 0.22 * s);
+      const g = standSpot(app, ch, want.x, want.z, { ignore: cand.prop ? [cand.prop] : [], dir: new THREE.Vector3(-n.z, 0, n.x) });
+      if (!g.free || g.moved > 0.9) continue;
+      if (g.moved > 0.05) {
+        const from = new THREE.Vector3(g.x, ch.root.position.y + 1.05 * s, g.z);
+        const d = surfaceAhead(app, from, n.clone().negate(), 0.6 * s);
+        if (d == null || d < 0.1 * s) continue;
+      }
+      w = cand; f = g;
+      break;
+    }
+    if (!w) dir.fail('Non c’è spazio contro il muro');
     const n = w.normal;
-    const want = new THREE.Vector3(w.point.x, 0, w.point.z).addScaledVector(n, 0.22 * s);
     const yaw = Math.atan2(n.x, n.z);
-    // along the wall when the spot in front of it is taken (a chair, a plant, a person)
-    const f = standSpot(app, ch, want.x, want.z, { ignore: w.prop ? [w.prop] : [], dir: new THREE.Vector3(-n.z, 0, n.x) });
-    if (!f.free || f.moved > 0.9) dir.fail('Non c’è spazio contro il muro');
     const spot = new THREE.Vector3(f.x, 0, f.z);
     if (!dir.placeAt(ch, spot, yaw, { check: false, label: 'recita', commit: false })) dir.fail('Non c’è spazio contro il muro');
     const busy = busyLimbs(app, ch);
