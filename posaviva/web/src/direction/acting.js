@@ -135,7 +135,7 @@ export function install(app, dir) {
     let hsh = 0x811c9dc5;
     for (let i = 0; i < base.length; i++) { hsh ^= base.charCodeAt(i); hsh = Math.imul(hsh, 0x01000193); }
     // (garments and hair that finish loading change the picture: their meshes are counted)
-    const looks = app.characters.map((c) => (c.attachments?.length || 0) + ':' + (c.root.visible ? 1 : 0)).join(',');
+    const looks = app.characters.map((c) => (c.attachments?.size ?? c.attachments?.length ?? 0) + ':' + (c.root.visible ? 1 : 0)).join(',');
     return `${rec.beat}|${vi}|${ch.id}|${p?.id || ''}|${(hsh >>> 0).toString(36)}|${viewKey(app)}|${setKey(app)}|${looks}|${app.modules.render?.state?.style || ''}`;
   }
   /**
@@ -148,10 +148,20 @@ export function install(app, dir) {
     const rec = currentBeat(records, ch);
     if (!rec || rec.role !== 'actor') return;
     const T = getThumbs();
-    const keys = [0, 1, 2].map((vi) => thumbKey(ch, rec, vi));
-    const todo = [];
+    let keys = [0, 1, 2].map((vi) => thumbKey(ch, rec, vi));
+    let todo = [];
     for (let vi = 0; vi < 3; vi++) { const u = T.get(keys[vi]); if (u !== undefined) onThumb(vi, u); else todo.push(vi); }
     if (!todo.length) return;
+    // clothes still being built (a person just added, an outfit changed): the takes are shot once
+    // they are on (at most a few seconds' wait; the tiles shimmer meanwhile)
+    const idle = app.clothing?.whenIdle?.();
+    if (idle) {
+      await Promise.race([idle.catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+      if (token !== thumbToken || !app.characters.includes(ch) || currentBeat(records, ch) !== rec) return;
+      keys = [0, 1, 2].map((vi) => thumbKey(ch, rec, vi));
+      todo = todo.filter((vi) => { const u = T.get(keys[vi]); if (u === undefined) return true; onThumb(vi, u); return false; });
+      if (!todo.length) return;
+    }
     // framing: the people of the beat as they stand now, with room for the other takes
     const crop = T.crop(T.boxesOf(framed(ch, rec)), 0.22);
     const partner = rec.with ? dir.byId(rec.with) : null;
