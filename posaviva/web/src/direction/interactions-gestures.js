@@ -27,6 +27,8 @@ import {
 } from './interactions-body.js';
 
 const D2R = Math.PI / 180;
+/** spots around a seated partner (deg from its facing): in front first, then the sides (a table in front) */
+const SEATED_ANGLES = [0, 20, -20, 40, -40, 60, -60, 80, -80, 100, -100, 120, -120];
 const UP = new THREE.Vector3(0, 1, 0);
 
 /** gestures offered in the panel and in the character menu (order = display order) */
@@ -93,15 +95,31 @@ export function createGestures(app, dir) {
   }
 
   /**
+   * After a gesture: a third person's hand that rested on one of the two and cannot reach any
+   * more lets go (its arm relaxes); A's own contacts on third people were let go by its new pose.
+   */
+  function settleOthers(a, b) {
+    for (const c of app.characters) {
+      if (c === a || c === b) continue;
+      const on = C().list(c).filter((p) => p.t?.k === 'ch' && (p.t.id === a.id || p.t.id === b.id));
+      if (!on.length) continue;
+      C().changed(c);
+      for (const eff of C().releaseLost(c)) if (eff.startsWith('hand')) relaxArm(c, eff.slice(-1));
+      c.applyPose();
+    }
+  }
+
+  /**
    * A seated / kneeling / lying person stands up: in front of where the hips are (the seat is
    * behind), at the nearest free spot. Hands keep holding their props.
    */
   function standUp(ch) {
     if (dir.isStanding(ch)) return false;
     const P = pelvis(ch), F = fwd(ch), s = scaleOf(ch);
-    const want = P.clone().addScaledVector(F, (dir.isSeated(ch) ? 0.42 : 0.15) * s);
-    const spot = dir.freeSpot(ch, want);
-    const pos = spot ? spot.position : want;
+    const seated = dir.isSeated(ch);
+    const found = findSpot(ch, P, F, (seated ? 0.42 : 0.15) * s, seated ? [0, 35, -35, 70, -70, 100, -100, 140, -140, 180] : [0, 60, -60, 120, -120, 180], { tol: 0.06, from: P })
+      || findSpot(ch, P, F, (seated ? 0.6 : 0.3) * s, [0, 45, -45, 90, -90, 135, -135, 180], { tol: 0.1, from: P });
+    const pos = found ? found.pos : P.clone().addScaledVector(F, 0.42 * s);
     dir.placeAt(ch, pos, Math.atan2(F.x, F.z), { check: false, commit: false });
     applyStanding(ch, { keepHands: held(ch).length > 0 });
     return true;
@@ -222,8 +240,13 @@ export function createGestures(app, dir) {
       const sh = dir.isStanding(ch) ? ch.root.position.y + restHeight(ch, 'upperarm01.' + side) : boneW(ch, 'upperarm01.' + side).y;
       return sh - len;
     };
-    const y = (elbow(a, sideA) + elbow(b, sideB)) / 2 + (lift - 0.02) * (scaleOf(a) + scaleOf(b)) / 2;
-    return new THREE.Vector3((sa.x + sb.x) / 2, y, (sa.z + sb.z) / 2);
+    // a seated / low B cannot lean far: the hands meet nearer to B, at B's comfortable reach
+    const low = !dir.isStanding(b);
+    const t = low ? 0.62 : 0.5;
+    const y = low
+      ? Math.max(sb.y - 0.2 * scaleOf(b), elbow(b, sideB) + 0.08 * scaleOf(b))
+      : (elbow(a, sideA) + elbow(b, sideB)) / 2 + (lift - 0.02) * (scaleOf(a) + scaleOf(b)) / 2;
+    return new THREE.Vector3(sa.x + (sb.x - sa.x) * t, y, sa.z + (sb.z - sa.z) * t);
   }
   /** upper arm length (m, scaled) */
   function upperArm(ch, side) {
@@ -264,7 +287,7 @@ export function createGestures(app, dir) {
    * are tested against q's core cross-sections; the arm swivels about the shoulder-wrist line
    * (the elbow goes out) until they are clear, then p's contacts are solved again.
    */
-  function clearArm(p, side, q) {
+  function clearArm(p, side, q, solve = true) {
     const { rig, ik } = posing();
     const chain = ik.chains['hand.' + side];
     const cache = new Map();
@@ -305,7 +328,7 @@ export function createGestures(app, dir) {
       if (w2 >= worst - 1e-4 && turned > 0.25) break;
       worst = w2;
     }
-    if (turned > 0) { C().solve(p); p.applyPose(); }
+    if (turned > 0 && solve) { C().solve(p); p.applyPose(); }
     return worst;
   }
 
@@ -352,8 +375,8 @@ export function createGestures(app, dir) {
     const d = (seatedB ? 0.5 : 0.57) * avgScale(a, b);
     let ref = toA;
     if (seatedB) ref = flatDir(new THREE.Vector3(), Bf.clone().multiplyScalar(0.7).add(toA.clone().multiplyScalar(0.3)), Bf);
-    const angles = seatedB ? [0, 20, -20, 40, -40, 60, -60] : [0, 15, -15, 30, -30, 50, -50, 75, -75, 110, -110, 150, -150];
-    const spot = findSpot(a, Bp, ref, d, angles, { tol: 0.08 });
+    const angles = seatedB ? SEATED_ANGLES : [0, 15, -15, 30, -30, 50, -50, 75, -75, 110, -110, 150, -150];
+    const spot = findSpot(a, Bp, ref, d, angles, { tol: 0.08 }) || (seatedB ? findSpot(a, Bp, ref, d + 0.15, angles, { tol: 0.1 }) : null);
     if (!spot) dir.fail(`Non c’è posto davanti ${toName(b)}: sposta un arredo`);
     const keepHands = held(a).length > 0;
     standAt(a, spot.pos, flatDir(spot.pos, Bp), () => applyGesturePose(a, 'offer', { side, keepHands }));
@@ -394,10 +417,18 @@ export function createGestures(app, dir) {
     const fA = down(ab, 10), fB = down(ab.clone().negate(), 10);
     // A's hand at its half of the grip, B's palm on A's palm: a contact on A's hand, so B's hand
     // follows when either of them is moved (one way only: two hands chasing each other drift)
-    handTo(a, side, M.clone().addScaledVector(outA, -t), outA, fA);
-    const pa = palmFrame(app, a, side);
-    const rb = pin(b, sideB, pa.C, pa.A, { character: a, bone: 'wrist.' + side }, fB);
-    if (!rb.ok) reachFail('Le mani non si raggiungono: avvicinali o libera spazio intorno', rb.error);
+    let rb;
+    if (seatedB) {
+      handTo(b, sideB, M.clone().addScaledVector(outA, t), outA.clone().negate(), fB);
+      const pb = palmFrame(app, b, sideB);
+      rb = pin(a, side, pb.C, pb.A, { character: b, bone: 'wrist.' + sideB }, fA);
+    } else {
+      handTo(a, side, M.clone().addScaledVector(outA, -t), outA, fA);
+      const pa = palmFrame(app, a, side);
+      rb = pin(b, sideB, pa.C, pa.A, { character: a, bone: 'wrist.' + side }, fB);
+    }
+    trace('stringi pin', () => ({ seatedB, err: r3(rb.error), M: M.toArray().map(r3) }));
+    if (rb.error > 0.045 * scaleOf(a)) reachFail('Le mani non si raggiungono: avvicinali o libera spazio intorno', rb.error);
     // grips: the fingers close around the other hand
     for (const [ch, sd] of [[a, side], [b, sideB]]) {
       const hs = palmFrame(app, ch, sd).hs * scaleOf(ch);
@@ -519,15 +550,18 @@ export function createGestures(app, dir) {
     standUp(a); standUp(b);
     const hA = stature(a), hB = stature(b), ratio = hA / hB;
     const mode = (r) => (r > 1.16 ? 'hug_tall' : r < 1 / 1.16 ? 'hug_short' : 'hug');
-    const mA = mode(ratio), mB = mode(1 / ratio);
+    // much taller than a standing partner (an adult and a child): A goes down on one knee
+    const kneel = ratio > 1.32;
+    const mA = kneel ? 'hug' : mode(ratio), mB = kneel ? 'hug_short' : mode(1 / ratio);
     const Bp = pelvis(b), toA = flatDir(Bp, pelvis(a), fwd(b));
     const d0 = 0.27 * (scaleOf(a) + scaleOf(b)) / 2 + (mA !== 'hug' ? 0.05 : 0);
     const spot = findSpot(a, Bp, toA, d0, [0, 20, -20, 40, -40, 65, -65, 90, -90, 130, -130, 180], { ignore: [b], tol: 0.06 });
     if (!spot) dir.fail(`Non c’è posto per abbracciare ${b.name}: sposta un arredo`);
     // room for both bodies: B is where it stands; A's spot was checked against B's footprint only later (fitted)
     standAt(b, Bp, flatDir(Bp, spot.pos), () => applyGesturePose(b, mB + '_open', { keepHands: held(b).length > 0 }));
-    standAt(a, spot.pos, flatDir(spot.pos, Bp), () => applyGesturePose(a, mA, { keepHands: held(a).length > 0 }));
-    plantFeet(a); plantFeet(b);
+    standAt(a, spot.pos, flatDir(spot.pos, Bp), () => applyGesturePose(a, kneel ? 'hug_kneel' : mA, { keepHands: held(a).length > 0 }));
+    if (!kneel) plantFeet(a);
+    plantFeet(b);
     // the upper bodies just touch (chest to chest, clothes between); the legs are staggered by
     // the poses (left foot forward, right back for both) and only checked afterwards
     const hips = Math.max(pelvis(a).y, pelvis(b).y) - 0.04 * (scaleOf(a) + scaleOf(b)) / 2;
@@ -540,15 +574,24 @@ export function createGestures(app, dir) {
     // the arms (each person: left arm high, right arm low; tall: both high, short: both low)
     const plan = { hug: [['L', 'high'], ['R', 'low']], hug_tall: [['L', 'high'], ['R', 'mid']], hug_short: [['L', 'mid'], ['R', 'low']] };
     const errs = [];
-    for (const [p, q, m] of [[a, b, mA], [b, a, mB]]) {
-      for (const [side, lvl] of plan[m]) {
-        if (holds(p, side)) continue; // a hand holding something stays as it is
-        errs.push(wrapArm(p, q, side, lvl));
+    // each new contact is held still while the next arms are placed (no re-solve cascade at
+    // every step); all four are solved together at the end
+    const placed = [];
+    try {
+      for (const [p, q, m] of [[a, b, mA], [b, a, mB]]) {
+        for (const [side, lvl] of plan[m]) {
+          if (holds(p, side)) continue; // a hand holding something stays as it is
+          errs.push(wrapArm(p, q, side, lvl, m === 'hug_tall'));
+          if (C().has(p, 'hand.' + side)) { C().suspend(p, 'hand.' + side, true); placed.push([p, 'hand.' + side]); }
+        }
       }
+      if (errs.some((e) => e > 0.07)) reachFail('Le braccia non arrivano: prova con i due più vicini', errs);
+      trace('hug arms', () => ({ d: r3(dir.distance(a, b)), errs: errs.map(r3) }));
+      for (const [p, q, m] of [[a, b, mA], [b, a, mB]]) for (const [side] of plan[m]) if (!holds(p, side)) { const w = clearArm(p, side, q, false); trace('clearArm ' + p.name + side, () => r3(w)); }
+    } finally {
+      for (const [p, e] of placed) C().suspend(p, e, false);
     }
-    if (errs.some((e) => e > 0.07)) reachFail('Le braccia non arrivano: prova con i due più vicini', errs);
-    trace('hug arms', () => ({ d: r3(dir.distance(a, b)), errs: errs.map(r3) }));
-    for (const [p, q, m] of [[a, b, mA], [b, a, mB]]) for (const [side] of plan[m]) if (!holds(p, side)) { const w = clearArm(p, side, q); trace('clearArm ' + p.name + side, () => r3(w)); }
+    C().changed(a); C().changed(b);
     clearHeads(a, b);
     trace('hug heads', () => ({ d: r3(dir.distance(a, b)), heads: r3(dir.headWorld(a).distanceTo(dir.headWorld(b))), ha: r3(coreGap(a, b, { partA: 'head', partB: 'trunk' }).gap), hb: r3(coreGap(b, a, { partA: 'head', partB: 'trunk' }).gap) }));
     // eyes past the other's shoulder (on one's own left), soft happy faces
@@ -568,7 +611,7 @@ export function createGestures(app, dir) {
    * back (contact on q's spine bone there). lvl 'high' (shoulder blades) | 'mid' | 'low' (waist).
    * Returns the contact error (m).
    */
-  function wrapArm(p, q, side, lvl) {
+  function wrapArm(p, q, side, lvl, bend = false) {
     const sq = scaleOf(q);
     const Qf = fwd(q), Ql = leftOf(Qf);
     const pass = side === 'L' ? -1 : 1; // p's left arm goes round q's right side (they face each other)
@@ -587,7 +630,7 @@ export function createGestures(app, dir) {
     const hit = bodyHit(app, q, aim.clone().addScaledVector(Qf, -0.5), Qf);
     if (!hit) return Infinity;
     const tangent = Ql.clone().multiplyScalar(-pass).addScaledVector(UP, lvl === 'low' ? -0.35 : -0.15);
-    const r = pin(p, side, hit.point, hit.normal, { character: q, bone: hit.bone || bone }, tangent, false);
+    const r = pin(p, side, hit.point, hit.normal, { character: q, bone: hit.bone || bone }, tangent, bend);
     return r.error;
   }
 
@@ -734,8 +777,8 @@ export function createGestures(app, dir) {
     const seatedB = !dir.isStanding(b);
     const d = (seatedB ? 0.46 : 0.5) * avgScale(a, b);
     const ref = seatedB ? flatDir(new THREE.Vector3(), Bf.clone().multiplyScalar(0.7).add(toA.clone().multiplyScalar(0.3)), Bf) : toA;
-    const angles = seatedB ? [0, 20, -20, 40, -40, 60, -60] : [0, 15, -15, 30, -30, 50, -50, 75, -75, 110, -110, 150, -150];
-    const spot = findSpot(a, Bp, ref, d, angles, { tol: 0.08 });
+    const angles = seatedB ? SEATED_ANGLES : [0, 15, -15, 30, -30, 50, -50, 75, -75, 110, -110, 150, -150];
+    const spot = findSpot(a, Bp, ref, d, angles, { tol: 0.08 }) || (seatedB ? findSpot(a, Bp, ref, d + 0.15, angles, { tol: 0.1 }) : null);
     if (!spot) dir.fail(`Non c’è posto davanti ${toName(b)}: sposta un arredo`);
     standAt(a, spot.pos, flatDir(spot.pos, Bp), () => applyGesturePose(a, 'give', { side, keepHands: true }));
     if (!seatedB) standAt(b, Bp, flatDir(Bp, spot.pos), () => applyGesturePose(b, 'receive', { side: sideB, keepHands: held(b).length > 0 }));
@@ -761,8 +804,9 @@ export function createGestures(app, dir) {
     const P = hit ? hit.point : c.clone().addScaledVector(ab, -0.04);
     const N = hit ? hit.normal : ab.clone().negate();
     const tangent = UP.clone().multiplyScalar(0.6).addScaledVector(ab, -0.4);
-    const r = pin(b, sideB, P, N, { character: a, bone: 'wrist.' + side }, tangent);
-    if (!r.ok) reachFail('Le mani non si raggiungono: avvicinali o libera spazio intorno', r.error);
+    const r = pinBest(b, sideB, P, N, { character: a, bone: 'wrist.' + side }, [tangent, null]);
+    trace('passa pin', () => ({ err: r3(r.error) }));
+    if (r.error > 0.045 * scaleOf(b)) reachFail('Le mani non si raggiungono: avvicinali o libera spazio intorno', r.error);
     applyHandPreset(b, 'hold', sideB, 0.85);
     eyesOn(a, b, 0.5);
     look(b, propCenter(p));
@@ -856,7 +900,13 @@ export function createGestures(app, dir) {
     const fn = RUN[id];
     if (!fn) dir.fail('Gesto sconosciuto');
     debug.t0 = performance.now();
-    return fn(a, b, opts);
+    // A leaves the hands it had on someone else (Si avvicina keeps A's pose: let them go here)
+    if (id === 'avvicina') {
+      for (const p of [...C().list(a)]) if (p.t?.k === 'ch' && p.t.id !== b.id && p.e.startsWith('hand')) { C().remove(a, p.e); relaxArm(a, p.e.slice(-1)); }
+    }
+    const out = fn(a, b, opts);
+    settleOthers(a, b);
+    return out;
   }
 
   /**

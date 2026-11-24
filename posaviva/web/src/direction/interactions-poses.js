@@ -78,6 +78,19 @@ export const GESTURE_DEFS = {
       'thigh.R': [-10, -4, -2], 'knee.R': -8, 'foot.R': [-4, 0, 4],
     }),
   },
+  // hugging someone much shorter (a child): kneeling upright on both knees (the shins behind,
+  // nothing in front for the child's feet), arms around the child's shoulders, head to the left
+  hug_kneel: {
+    side: 'L',
+    def: over('kneel', {
+      spine: [-4, 4, 6], neck: [-4, 14, 6], head: [-2, 20, 10],
+      'clav.LR': [-12, 0, -4],
+      'arm.L': [-82, -28, -14], 'fore.L': [-62, 10, 0], 'wrist.L': [0, 0, 6], 'hand.L': ['relaxed', 0.5],
+      'arm.R': [-52, 12, 26], 'fore.R': [-74, 12, 0], 'wrist.R': [0, 0, 6], 'hand.R': ['relaxed', 0.5],
+      'thigh.LR': [0, -6, 6], 'knee.LR': -96, 'foot.LR': [-40, 0, 0],
+    }),
+    floor: true,
+  },
   // consoling: the partner is on the LEFT; weight on the left leg, torso and head turned and
   // tilted toward the partner, left hand going to the partner's shoulder
   console: {

@@ -103,7 +103,8 @@ export function coreGap(a, b, { partA = 'core', partB = 'core', minY = -Infinity
   const scan = (ch, sign, part) => {
     const map = new Map();
     const P = ch.getSkinnedPositions(), M = ch.rig.matrixWorld.elements, V = coreVertices(ch.model, part);
-    for (let k = 0; k < V.length; k++) {
+    // every other vertex: the mesh is ~1 cm dense, the cells 3.5 cm
+    for (let k = 0; k < V.length; k += 2) {
       const i = V[k] * 3, x = P[i], y = P[i + 1], z = P[i + 2];
       const wy = M[1] * x + M[5] * y + M[9] * z + M[13];
       if (wy < minY || wy > maxY) continue;

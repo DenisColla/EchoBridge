@@ -5,7 +5,7 @@
 .pv-dir-interactions-a { box-shadow: inset 0 -2px 0 #a89dff; }
 .pv-dir-interactions-b { box-shadow: inset 0 -2px 0 #4fd1c5; }
 
-.pv-dir-interactions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.pv-dir-interactions-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 8px; }
 .pv-dir-interactions-card { min-height: 58px; display: flex; align-items: center; gap: 9px; padding: 8px 10px; border: 1px solid var(--line);
   border-radius: 14px; background: var(--elev); color: var(--text); text-align: left; font-size: 13.5px; font-weight: 560; line-height: 1.2;
   transition: background .15s, border-color .15s, transform .12s; }
@@ -30,7 +30,7 @@
 
 /* a phone in landscape (side panel, short): denser cards */
 @media (max-height: 500px) {
-  .pv-dir-interactions-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+  .pv-dir-interactions-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
   .pv-dir-interactions-card { min-height: 48px; padding: 5px 8px; font-size: 13px; }
   .pv-dir-interactions-ico { width: 32px; height: 32px; }
 }
