@@ -17,6 +17,8 @@
 .pv-dir-dialogue-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pv-dir-dialogue-card > .pv-btn, .pv-dir-dialogue-btns .pv-btn { min-height: 46px; min-width: 0; }
 .pv-dir-dialogue-btns .pv-btn span, .pv-dir-dialogue-card > .pv-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* two buttons side by side in a narrow side panel (phone in landscape): the label wraps, never cut */
+.pv-dir-dialogue-btns .pv-btn span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; text-align: center; }
 
 /* talk */
 .pv-dir-dialogue-start { display: flex; flex-direction: column; gap: 8px; }
