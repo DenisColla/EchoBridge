@@ -168,6 +168,26 @@ function liftAbove(app, ch, P) {
 }
 
 /**
+ * A hand never goes into someone standing close: the other people's trunks as capsules
+ * (hips -> base of the neck); a hand inside one (plus a margin) is drawn back toward its
+ * shoulder.
+ */
+function keepClear(app, ch, S, C) {
+  const seg = new THREE.Line3(), q = new THREE.Vector3();
+  for (const o of app.characters) {
+    if (o === ch || !o.root.visible) continue;
+    const s = o.root.scale.y || 1;
+    seg.set(G.pelvisWorld(o, new THREE.Vector3()), app.posing.rig.worldPos(o, o.model.boneIndex.get('neck01'), new THREE.Vector3()));
+    const r = 0.17 * s + 0.07;
+    for (let k = 0; k < 5; k++) {
+      seg.closestPointToPoint(C, true, q);
+      if (q.distanceTo(C) >= r) break;
+      C.sub(S).multiplyScalar(0.84).add(S);
+    }
+  }
+}
+
+/**
  * Poses one arm of ch for a gesture. kind: a GESTURES id or 'chin'; toward: the listener
  * (character) or a point; opts {count}. The arm starts from its rest pose so the result does
  * not depend on what it was doing. Returns true when the hand reached the gesture (≤ 4 cm).
@@ -213,6 +233,7 @@ export function solveGesture(app, ch, side, kind, toward, { count = 2 } = {}) {
   const goal = gestureTarget(kind, ctx);
   if (!goal) return false;
   if (kind !== 'chin' && kind !== 'point') liftAbove(app, ch, goal.C);
+  if (kind !== 'chin') keepClear(app, ch, S, goal.C);
   // walked there in steps (one big jump can get stuck on the limits), then refined
   handFrame(app, ch, side, _E, _C, _A, _B);
   const C0 = _C.clone(), off0 = _C.clone().sub(_E), Q0 = rig.worldQuat(ch, chain.end, new THREE.Quaternion());

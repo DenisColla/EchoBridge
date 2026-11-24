@@ -129,8 +129,9 @@ export function registerDialogueVoice(dir, { gaze, talk, actions }) {
       if (!b) ctx.dir.fail('Serve un altro personaggio in scena');
       if (/(^|\s)(sussurra|bisbiglia)(\s|$)/.test(ctx.s) && !o.face) o.face = 'whisper';
       if (/(^|\s)(grida|urla)(\s|$)/.test(ctx.s) && !o.face) { o.face = 'angry'; o.m = o.m || 'A'; o.b = 'frown'; }
-      const r = await actions.start(a, b, o);
-      return say(r);
+      const r = say(await actions.start(a, b, o));
+      const verb = /(^|\s)(sussurra|bisbiglia)(\s|$)/.test(ctx.s) ? 'sussurra' : /(^|\s)(grida|urla)(\s|$)/.test(ctx.s) ? 'grida' : null;
+      return verb ? `${a.name} ${verb} a ${b.name}` : r;
     },
   });
 

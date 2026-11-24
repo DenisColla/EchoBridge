@@ -15,6 +15,7 @@
 //  - app.direction.dialogue: speaker(), listener(), talk(), links(), linkOf(ch), and the actions
 //    (one undo step each): start, set, swap, end, link, linkPair, lookAll, unlink, setBody.
 import './dialogue.css';
+import * as THREE from 'three';
 import { h, icon, button, slider, toggle, segmented, toast, haptic, stageMenu } from '../ui/kit.js';
 import { faceIconURL } from '../face/faceIcons.js';
 import { installTalkLayer } from './visemes.js';
@@ -53,6 +54,26 @@ export function install(app, dir) {
   const people = () => dir.people();
   const isChar = (c) => !!c && app.characters.includes(c);
 
+  /**
+   * Before a new look (an explicit action, never a live re-aim): someone standing with the
+   * target far behind turns on the spot first, so that head and chest have a natural share
+   * left (no contortion); seated / lying people do not spin.
+   */
+  const TURN_FROM = 80 * Math.PI / 180, TURN_KEEP = 40 * Math.PI / 180;
+  function faceToward(ch, target) {
+    if (!isChar(ch) || !dir.isStanding(ch)) return;
+    let T;
+    if (target === 'camera') { app.camera.updateMatrixWorld(); T = new THREE.Vector3().setFromMatrixPosition(app.camera.matrixWorld); }
+    else if (target?.root && target.bones) T = dir.pelvisWorld(target);
+    else if (target?.prop) T = target.point ? new THREE.Vector3().copy(target.point) : new THREE.Box3().setFromObject(target.prop.root).getCenter(new THREE.Vector3());
+    else if (target?.isVector3) T = target;
+    if (!T) return;
+    const P = dir.pelvisWorld(ch), d = new THREE.Vector3(T.x - P.x, 0, T.z - P.z);
+    if (d.lengthSq() < 1e-4) return;
+    const yaw = dir.yawBetween(dir.forward(ch), d);
+    if (Math.abs(yaw) > TURN_FROM) dir.turnBody(ch, yaw - Math.sign(yaw) * TURN_KEEP, { label: 'guarda' });
+  }
+
   // ------------------------------------------------------------------ actions (one undo step each)
   const actions = {
     /** a and b look into each other's eyes */
@@ -60,6 +81,7 @@ export function install(app, dir) {
       return dir.act('collega sguardi', () => {
         if (!isChar(a) || !isChar(b) || a === b) dir.fail('Servono due personaggi');
         dir.setPair(a, b);
+        faceToward(a, b); faceToward(b, a);
         gaze.links.set(a.id, { who: a.id, to: { k: 'ch', id: b.id }, body: body || gaze.linkOf(a)?.body || 'chest' });
         gaze.links.set(b.id, { who: b.id, to: { k: 'ch', id: a.id }, body: body || gaze.linkOf(b)?.body || 'chest' });
         gaze.flush([a, b], { force: true });
@@ -72,6 +94,7 @@ export function install(app, dir) {
       return dir.act(label, () => {
         if (!isChar(ch)) dir.fail('Personaggio non trovato');
         if (target === ch) dir.fail('Non può guardare sé stesso');
+        faceToward(ch, target);
         if (!gaze.link(ch, target, { body })) dir.fail('Non c’è niente da guardare lì');
         if (target?.root && target.bones) dir.setPair(ch, target);
         return `${ch.name} guarda ${describeTarget(target)}`;
@@ -83,6 +106,7 @@ export function install(app, dir) {
         if (!isChar(target)) dir.fail('Personaggio non trovato');
         const others = people().filter((c) => c !== target);
         if (!others.length) dir.fail('Serve un altro personaggio in scena');
+        for (const c of others) faceToward(c, target);
         for (const c of others) gaze.links.set(c.id, { who: c.id, to: { k: 'ch', id: target.id }, body: body || gaze.linkOf(c)?.body || 'chest' });
         gaze.flush(others, { force: true });
         changed();
@@ -108,6 +132,7 @@ export function install(app, dir) {
       return dir.act('battuta', () => {
         if (!isChar(a) || !isChar(b) || a === b) dir.fail('Servono due personaggi');
         dir.setPair(a, b);
+        faceToward(a, b); faceToward(b, a);
         talk.start(a, b, opts);
         return `${a.name} parla con ${b.name}`;
       });
