@@ -14,7 +14,10 @@
 //  - its CSS: direction/dialogue.css (prefix .pv-dir-dialogue-)
 // Shared needs (pair, helpers, undo, menu, voice) belong to direction/index.js + helpers.js.
 
+import { installTalkLayer } from './visemes.js';
+
 export function install(app, dir) {
+  installTalkLayer(app);
   dir.registerSection({
     id: 'dialogue', label: 'Dialogo', icon: 'dialogue', order: 10, title: 'Dialogo tra due personaggi',
     build(el) {

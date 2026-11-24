@@ -237,6 +237,8 @@ class FaceController extends THREE.EventDispatcher {
     this._pendingExpr = new Set();
     this._raf = 0;
     this.onGaze = null; // panel callback (character) while visible
+    /** expression layers (addLayer): applied over the composed preset, in order */
+    this.layers = [];
     // open-mouth expressions: the tongue must drop with the jaw (see mouth.js)
     try { tongueFollowsJaw(app.model); } catch (e) { console.warn('[face] tongue fix skipped', e); }
     app.addRenderHook(() => {
@@ -302,7 +304,28 @@ class FaceController extends THREE.EventDispatcher {
   // ------------------------------------------------------------ expression
   /** Expression weights for the face state of ch (lids following an automatic gaze included). */
   composeFor(ch) {
-    return composeExpression(faceState(ch), this.rigs.get(ch)?.autoGy ?? null);
+    const st = faceState(ch);
+    const w = composeExpression(st, this.rigs.get(ch)?.autoGy ?? null);
+    if (!this.layers.length) return w;
+    for (const l of this.layers) { try { l.apply(st, w, ch); } catch (e) { console.warn('[face] layer', l.id, e); } }
+    // same limits and rounding as composeExpression
+    for (const [u, v] of Object.entries(w)) {
+      const c = Math.round(Math.max(-1, Math.min(u.includes('closure') ? 1 : 1.5, v)) * 1000) / 1000;
+      if (Math.abs(c) >= 0.004) w[u] = c; else delete w[u];
+    }
+    return w;
+  }
+
+  /**
+   * Expression layer over the composed preset (e.g. Regia's mouth shapes while a character
+   * speaks): {id, apply(st, weights, ch) (edits the unit weights in place, reading its own
+   * state from st = ch.data.face, saved with the character), reset?(st) (Neutro clears it)}.
+   * Returns a remover. Call applyExpression(ch, true) after changing a layer's state.
+   */
+  addLayer(layer) {
+    if (!layer || typeof layer.apply !== 'function') throw new Error('addLayer({id, apply})');
+    this.layers = this.layers.filter((l) => l.id !== layer.id).concat(layer);
+    return () => { this.layers = this.layers.filter((l) => l !== layer); };
   }
 
   /** Recomputes ch.expression from ch.data.face (throttled to one per frame). */
@@ -371,7 +394,8 @@ class FaceController extends THREE.EventDispatcher {
   /** Neutral face, no tuning. */
   resetExpression(ch) {
     if (!ch) return;
-    Object.assign(faceState(ch), { preset: 'neutral', intensity: 1, fine: {}, mirror: false });
+    const st = Object.assign(faceState(ch), { preset: 'neutral', intensity: 1, fine: {}, mirror: false });
+    for (const l of this.layers) { try { l.reset?.(st); } catch (e) { console.warn('[face] layer reset', l.id, e); } }
     this.applyExpression(ch, true);
     this.app.commit('viso neutro');
   }
@@ -419,6 +443,31 @@ class FaceController extends THREE.EventDispatcher {
     this.app.invalidate();
     this._emit(ch, 'gaze');
     this.app.commit(p ? 'guarda un punto' : 'sguardo libero');
+  }
+
+  /**
+   * Live "look at a point" for gazes that follow something (Regia's gaze links): like
+   * setLookAtPoint, but it records no undo step and, when only the point moved, skips the
+   * expression pass (the eyes re-aim on the next frame, the lids follow as usual).
+   * Returns true when the gaze state changed.
+   */
+  aimEyesAt(ch, p) {
+    const rig = this.rigs.get(ch);
+    if (!rig) return false;
+    const st = faceState(ch);
+    const next = p ? (Array.isArray(p) ? p.slice(0, 3) : [p.x, p.y, p.z]).map((x) => Math.round(x * 10000) / 10000) : null;
+    const was = st.lookAt && !st.lookAtCamera;
+    if (was && next && next[0] === st.lookAt[0] && next[1] === st.lookAt[1] && next[2] === st.lookAt[2]) return false;
+    if (!next && !st.lookAt) return false;
+    st.lookAt = next;
+    if (next) st.lookAtCamera = false;
+    rig.sig[0] = NaN;
+    if (!next && !st.lookAtCamera) rig.applyFreeGaze();
+    // a new gaze mode changes the lid coupling (free pad -> automatic): compose once
+    if (!was || !next) this.applyExpression(ch, true);
+    this.app.invalidate();
+    this._emit(ch, 'gaze');
+    return true;
   }
 
   _gazeMoved(ch) { this.onGaze?.(ch); }

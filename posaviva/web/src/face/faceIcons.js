@@ -27,6 +27,17 @@ const ICONS = {
   kiss: { brows: [[12.5, 15, 20, 14], [28, 14, 35.5, 15]], eyes: ['closed', 'closed'], mouth: 'kiss', extras: ['heart'] },
   bored: { brows: [[12.5, 16, 20, 16], [28, 16, 35.5, 16]], eyes: ['half', 'half'], mouth: 'flatDown' },
   pain: { brows: [[12.5, 17, 20.5, 14.5], [27.5, 14.5, 35.5, 17]], eyes: ['closedTight', 'closedTight'], mouth: 'grimace', extras: ['sweat'] },
+  // dialogue presets (Regia › Dialogo)
+  irony: { brows: [[12.5, 16, 20, 16], [28, 12.5, 35.5, 13]], eyes: ['half', 'open'], mouth: 'smirk' },
+  suspicion: { brows: [[12.5, 15, 20.5, 17], [27.5, 17, 35.5, 15]], eyes: ['squint', 'squint'], mouth: 'tight' },
+  relief: { brows: [[12.5, 16, 20, 14.5], [28, 14.5, 35.5, 16]], eyes: ['closed', 'closed'], mouth: 'smile' },
+  tired: { brows: [[12.5, 16.5, 20, 15.5], [28, 15.5, 35.5, 16.5]], eyes: ['half', 'half'], mouth: 'flatDown' },
+  doubt: { brows: [[12.5, 13.5, 20, 12.5], [28, 16.5, 35.5, 16.5]], eyes: ['open', 'squint'], mouth: 'hmm' },
+  whisper: { brows: [[12.5, 15.5, 20, 14.5], [28, 14.5, 35.5, 15.5]], eyes: ['half', 'half'], mouth: 'smallO' },
+  resigned: { brows: [[12.5, 17, 20, 14.5], [28, 14.5, 35.5, 17]], eyes: ['half', 'half'], mouth: 'frown' },
+  attentive: { brows: [[12.5, 14, 20, 13.5], [28, 13.5, 35.5, 14]], eyes: ['open', 'open'], mouth: 'flat' },
+  skeptical: { brows: [[12.5, 16.5, 20, 17], [28, 12, 35.5, 13]], eyes: ['squint', 'open'], mouth: 'tightDown' },
+  offended: { brows: [[12.5, 15, 20.5, 16.5], [27.5, 16.5, 35.5, 15]], eyes: ['half', 'half'], mouth: 'tightDown' },
 };
 
 const stroke = (d, w = 1.9) => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
