@@ -139,6 +139,70 @@ export const PRESETS = [
       'nose-left-elevation': 0.3, 'nose-right-elevation': 0.3, 'neck-platysma': 0.45,
     },
   },
+  // ---------------------------------------------------------------- dialogue (Regia › Dialogo)
+  // quieter, conversational faces; the lips stay closed (compression >= ~0.35) unless a mouth
+  // shape of the Dialogo layer opens them
+  {
+    id: 'irony', label: 'Ironia', w: {
+      'mouth-corner-puller': 0.45, 'mouth-compression': 0.4, 'eyebrows-left-up': 0.8, 'eyebrows-left-extern-up': 0.25,
+      'eyebrows-right-down': 0.2, 'eye-left-slit': 0.05, 'eye-right-slit': 0.38, 'nose-left-elevation': 0.22,
+    },
+  },
+  {
+    id: 'suspicion', label: 'Sospetto', w: {
+      'eye-left-slit': 0.6, 'eye-right-slit': 0.5, 'eyebrows-left-down': 0.75, 'eyebrows-right-down': 0.5, 'eyebrows-right-extern-up': 0.15,
+      'mouth-compression': 0.6, 'mouth-depression': 0.15, 'nose-compression': 0.2,
+    },
+  },
+  {
+    id: 'relief', label: 'Sollievo', w: {
+      'eyebrows-left-inner-up': 0.4, 'eyebrows-right-inner-up': 0.4, 'eye-left-closure': 0.3, 'eye-right-closure': 0.3,
+      'mouth-corner-puller': 0.35, 'mouth-parling': 0.3, 'mouth-compression': 0.12,
+    },
+  },
+  {
+    id: 'tired', label: 'Stanchezza', w: {
+      'eye-left-closure': 0.45, 'eye-right-closure': 0.42, 'eyebrows-left-inner-up': 0.3, 'eyebrows-right-inner-up': 0.3,
+      'mouth-depression': 0.25, 'mouth-parling': 0.25, 'mouth-compression': 0.15,
+    },
+  },
+  {
+    id: 'doubt', label: 'Dubbio', w: {
+      'eyebrows-right-inner-up': 0.85, 'eyebrows-right-up': 0.4, 'eyebrows-left-down': 0.5, 'eye-left-slit': 0.35,
+      'mouth-compression': 0.42, 'mouth-pursing': 0.28, 'mouth-depression': 0.22,
+    },
+  },
+  {
+    id: 'whisper', label: 'Sussurra', w: {
+      'mouth-protusion': 0.3, 'mouth-parling': 0.12, 'mouth-pursing': 0.22, 'mouth-compression': 0.15, 'eye-left-slit': 0.2, 'eye-right-slit': 0.2,
+      'eyebrows-left-inner-up': 0.25, 'eyebrows-right-inner-up': 0.25,
+    },
+  },
+  {
+    id: 'resigned', label: 'Rassegnazione', w: {
+      'eyebrows-left-inner-up': 0.55, 'eyebrows-right-inner-up': 0.55, 'eye-left-closure': 0.35, 'eye-right-closure': 0.35,
+      'mouth-depression': 0.45, 'mouth-compression': 0.4,
+    },
+  },
+  {
+    id: 'attentive', label: 'Attento', w: {
+      'eyebrows-left-up': 0.2, 'eyebrows-right-up': 0.2, 'eyebrows-left-inner-up': 0.1, 'eyebrows-right-inner-up': 0.1,
+      'eye-left-opened-up': 0.15, 'eye-right-opened-up': 0.15, 'mouth-compression': 0.42, 'mouth-corner-puller': 0.08,
+    },
+  },
+  {
+    id: 'skeptical', label: 'Scettico', w: {
+      'eyebrows-left-up': 0.8, 'eyebrows-left-extern-up': 0.2, 'eyebrows-right-down': 0.5, 'eye-right-slit': 0.35,
+      'mouth-compression': 0.55, 'mouth-depression': 0.25, 'nose-right-elevation': 0.15,
+    },
+  },
+  {
+    id: 'offended', label: 'Offeso', w: {
+      'eyebrows-left-down': 0.5, 'eyebrows-right-down': 0.5, 'eyebrows-left-inner-up': 0.4, 'eyebrows-right-inner-up': 0.4,
+      'mouth-compression': 0.5, 'mouth-eversion': 0.35, 'mouth-depression': 0.45, 'eye-left-slit': 0.3, 'eye-right-slit': 0.3,
+      'nose-left-dilatation': 0.35, 'nose-right-dilatation': 0.35,
+    },
+  },
 ];
 
 export const PRESET_BY_ID = new Map(PRESETS.map((p) => [p.id, p]));

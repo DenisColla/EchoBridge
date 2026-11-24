@@ -1,0 +1,66 @@
+/* Regia › Dialogo (direction/dialogue.js): Sguardi + Battuta cards. Touch targets >= 44 px. */
+.pv-dir-dialogue { display: flex; flex-direction: column; gap: 12px; padding-bottom: 6px; }
+.pv-dir-dialogue-card { border: 1px solid var(--line); border-radius: 16px; background: var(--elev); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pv-dir-dialogue-head { display: flex; align-items: center; gap: 7px; font-size: 14.5px; font-weight: 650; color: var(--text); }
+.pv-dir-dialogue-head .pv-icon { color: var(--accent-hi); }
+.pv-dir-dialogue-label { font-size: 11.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 4px 0 -2px; }
+
+/* links (indicator list) */
+.pv-dir-dialogue-links { display: flex; flex-direction: column; gap: 4px; }
+.pv-dir-dialogue-none { font-size: 13px; color: var(--faint); padding: 4px 2px; }
+.pv-dir-dialogue-link { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px 0 10px; border-radius: 12px; background: var(--accent-soft); color: var(--text); }
+.pv-dir-dialogue-link > .pv-icon { flex: none; color: var(--accent-hi); }
+.pv-dir-dialogue-link .txt { flex: 1; min-width: 0; font-size: 14px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-dir-dialogue-link small { flex: none; font-size: 11.5px; color: var(--muted); }
+.pv-dir-dialogue-x { flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.pv-dir-dialogue-x:active { background: var(--elev-2); color: var(--text); }
+.pv-dir-dialogue-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pv-dir-dialogue-card > .pv-btn, .pv-dir-dialogue-btns .pv-btn { min-height: 46px; min-width: 0; }
+.pv-dir-dialogue-btns .pv-btn span, .pv-dir-dialogue-card > .pv-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* talk */
+.pv-dir-dialogue-start { display: flex; flex-direction: column; gap: 8px; }
+.pv-dir-dialogue-start p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.pv-dir-dialogue-start .pv-btn { min-height: 46px; }
+.pv-dir-dialogue-hint { font-size: 12px; color: var(--faint); text-align: center; }
+.pv-dir-dialogue-talk { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pv-dir-dialogue-swaprow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pv-dir-dialogue-roles { flex: 1 1 140px; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 14.5px; font-weight: 600; }
+.pv-dir-dialogue-roles .r { display: inline-flex; align-items: center; gap: 5px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-dir-dialogue-roles .arrow { color: var(--faint); flex: none; }
+.pv-dir-dialogue-roles .r.a .pv-dir-dot, .pv-dir-dialogue-role.a .pv-dir-dot { background: #a89dff; }
+.pv-dir-dialogue-roles .r.b .pv-dir-dot, .pv-dir-dialogue-role.b .pv-dir-dot { background: #4fd1c5; }
+.pv-dir-dialogue-roles .pv-dir-dot { width: 10px; height: 10px; }
+.pv-dir-dialogue-swaprow .pv-btn { flex: 0 1 auto; min-height: 46px; }
+.pv-dir-dialogue-role { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px; border-top: 1px solid var(--line); min-width: 0; }
+.pv-dir-dialogue-sub { display: flex; align-items: baseline; gap: 7px; font-size: 14px; }
+.pv-dir-dialogue-sub .pv-dir-dot { width: 10px; height: 10px; align-self: center; }
+.pv-dir-dialogue-sub b { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pv-dir-dialogue-sub small { color: var(--muted); font-size: 12.5px; }
+
+/* face / reaction pickers: one row that scrolls sideways */
+.pv-dir-dialogue-faces { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; touch-action: pan-x; margin: 0 -12px; padding: 2px 12px 4px; }
+.pv-dir-dialogue-faces::-webkit-scrollbar { display: none; }
+.pv-dir-dialogue-face { flex: none; width: 70px; min-height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 5px 2px 4px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--elev); color: var(--muted); font-size: 11px; font-weight: 550; line-height: 1.15; text-align: center; }
+.pv-dir-dialogue-face img { width: 34px; height: 34px; }
+.pv-dir-dialogue-face span { max-width: 66px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-dir-dialogue-face:active { background: var(--elev-2); }
+.pv-dir-dialogue-face.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.pv-dir-dialogue-role.b .pv-dir-dialogue-face.active { border-color: #4fd1c5; background: rgba(79, 209, 197, .14); }
+
+.pv-dir-dialogue .pv-seg-btn { min-height: 44px; }
+.pv-dir-dialogue-mouth .pv-seg-btn { font-weight: 650; font-size: 14px; }
+.pv-dir-dialogue-brows .pv-seg-btn { font-size: 12.5px; padding-left: 2px; padding-right: 2px; min-width: 0; }
+.pv-dir-dialogue-brows .pv-seg-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-dir-dialogue-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pv-dir-dialogue-chips .pv-chip { min-height: 44px; }
+.pv-dir-dialogue-chips.off { opacity: .45; }
+.pv-dir-dialogue-countrow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.pv-dir-dialogue-countrow .pv-seg { flex: 1; max-width: 220px; }
+.pv-dir-dialogue-end { display: flex; justify-content: flex-end; }
+.pv-dir-dialogue-end .pv-btn { min-height: 44px; }
+.pv-dir-dialogue-talk .pv-slider { margin-bottom: 2px; }
+
+html.pv-tablet .pv-dir-dialogue-face { width: 76px; min-height: 72px; font-size: 11.5px; }
+html.pv-tablet .pv-dir-dialogue-face img { width: 38px; height: 38px; }
