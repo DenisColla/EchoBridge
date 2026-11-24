@@ -420,7 +420,8 @@ export class BlockingMap {
   _down(e) {
     if (e.button > 0) return;
     e.preventDefault();
-    this.canvas.setPointerCapture?.(e.pointerId);
+    // (a pointer already gone — a very quick tap, a cancelled touch — cannot be captured)
+    try { this.canvas.setPointerCapture?.(e.pointerId); } catch { /* not active any more */ }
     const p = this._local(e);
     this.ptrs.set(e.pointerId, p);
     if (this.ptrs.size === 2) {

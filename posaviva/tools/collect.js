@@ -216,7 +216,7 @@ module.exports = async (page, shot, log = console.log) => {
   // Regia: every section of the panel, also after a talk, a gesture, a beat and a mark (their
   // follow-up controls), the pair choosers and the Regia row of the character menu with its menus
   if (ids.includes('direction') && await ev(() => typeof window.__pv.app.direction?.pair === 'function')) await block('regia', async () => {
-    await ev(() => { const { app } = window.__pv; window.__collectSnap = app.serialize(); });
+    await ev(() => { const { app } = window.__pv; window.__collectSnap = app.serialize(); window.__collectCam = [app.camera.position.clone(), app.controls.target.clone()]; });
     await ev(() => {
       const { app } = window.__pv;
       const a = app.characters[0];
@@ -233,28 +233,48 @@ module.exports = async (page, shot, log = console.log) => {
     const acts = [
       ['dialogue', async () => { const D = window.__pv.app.direction, [a, b] = D.pair(); await D.dialogue.linkPair(a, b); await D.dialogue.start(a, b); }],
       ['interactions', async () => { const D = window.__pv.app.direction, [a, b] = D.pair(); await D.gestures.perform('porgi', a, b); }],
-      ['acting', async () => { const D = window.__pv.app.direction, [a] = D.pair(); await D.acting.play('think', a, { toast: false }); }],
+      ['interactions', async () => { const { app } = window.__pv, D = app.direction, [a, b] = D.pair(); const p = app.props.add('libro', { near: a, select: false }); await D.gestures.perform('passa', a, b, { prop: p }); }],
+      ['acting', async () => { const D = window.__pv.app.direction, [a] = D.pair(); await D.acting.play('think', a); }],
       ['blocking', async () => { const D = window.__pv.app.direction; D.marks.add(0, 1.2); D.marks.add(1, 1.2); }],
       ['shots', async () => { await window.__pv.app.direction.shots.shoot('campo', { animate: false, toast: false }); }],
     ];
     for (const [id, fn] of acts) {
       if (!secs.includes(id)) continue;
       await ev(fn, null, 90000);
-      await ev((id) => window.__pv.app.direction.openSection(id), id); await wait(900); await expand(); await grab('.pv-panel');
+      await ev((id) => window.__pv.app.direction.openSection(id), id); await wait(id === 'acting' ? 3000 : 900); await expand(); await grab('.pv-panel');
+      await grab('.pv-toasts, #pv-layers, body');
+    }
+    // Posti: the menu of a mark (a tap on it on the map)
+    if (secs.includes('blocking')) {
+      await ev(() => window.__pv.app.direction.openSection('blocking')); await wait(700);
+      await ev(() => {
+        const D = window.__pv.app.direction, m = D.marks.list()[0];
+        const P = m && D.marks.mapPoint(m.x, m.z), cv = document.querySelector('.pv-dir-blocking-mapwrap canvas');
+        if (!P || !cv) return false;
+        const o = { clientX: P.x, clientY: P.y, pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, button: 0, buttons: 1 };
+        cv.dispatchEvent(new PointerEvent('pointerdown', o)); cv.dispatchEvent(new PointerEvent('pointerup', { ...o, buttons: 0 }));
+        return true;
+      });
+      await wait(700); await grab('#pv-layers'); await escAll();
     }
     // pair choosers (never awaited: they settle when the menu closes)
     await ev((at) => { const D = window.__pv.app.direction; D.chooseCharacter({ ...at, title: 'Chi?' }); }, at); await wait(500); await grab('#pv-layers'); await escAll();
     await ev((at) => { const D = window.__pv.app.direction; D.choosePartner(D.pair()[0], { ...at, ask: 'always' }); }, at); await wait(500); await grab('#pv-layers'); await escAll();
     // the character menu (long press) with its Regia row, then each tile that opens a menu
     await ev(() => window.__pv.shell.closePanel()); await wait(300);
-    const tiles = ['Guarda…', 'Gesto verso…', 'Recita…', 'Inquadra', 'Al posto…'];
+    const tiles = ['Guarda…', 'Gesto verso…', 'Recita…', 'Inquadra', 'Al posto…', 'Parla con…'];
     await ev((at) => { const { app } = window.__pv; app.posing.characterMenu(app.characters[0], at.x, at.y); }, at); await wait(600); await grab('#pv-layers'); await escAll();
     for (const t of tiles) {
       await ev((at) => { const { app } = window.__pv; app.posing.characterMenu(app.characters[0], at.x, at.y); }, at); await wait(600);
-      if (await click(`#pv-layers .pv-modal:not(.leaving) .pv-menu-tile:has-text("${t}")`, 900)) await grab('#pv-layers');
+      if (await click(`#pv-layers .pv-modal:not(.leaving) .pv-menu-tile:has-text("${t}")`, 900)) { await grab('#pv-layers'); await grab('body'); }
       await escAll();
     }
-    await ev(() => { const { app } = window.__pv; app.deserialize(window.__collectSnap); app.history.reset(); delete window.__collectSnap; });
+    await ev(() => {
+      const { app } = window.__pv;
+      app.deserialize(window.__collectSnap); app.history.reset(); delete window.__collectSnap;
+      // the shots moved the camera: the next blocks open menus where they expect the view
+      const [p, t] = window.__collectCam; app.camera.position.copy(p); app.controls.target.copy(t); app.controls.update(); app.invalidate(); delete window.__collectCam;
+    });
     await wait(500);
   });
 
