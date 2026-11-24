@@ -75,7 +75,8 @@ export function contextTopicId(app, shell, topics) {
   const tool = shell.activeToolId;
   if (!tool) return null;
   if (tool === 'props' && app.props?.selected?.hold && has('in-mano')) return 'in-mano';
-  const keys = tool === 'pose' ? [`pose:${app.posing?.state?.mode || 'rotate'}`, 'pose'] : [tool];
+  const keys = tool === 'pose' ? [`pose:${app.posing?.state?.mode || 'rotate'}`, 'pose']
+    : tool === 'direction' && app.direction?.activeSection ? [`direction:${app.direction.activeSection}`, tool] : [tool];
   for (const k of keys) { const t = topics.find((x) => x.context?.includes(k)); if (t) return t.id; }
   return null;
 }
@@ -446,6 +447,8 @@ export function openGuide(ctx, opts = {}) {
         if (ch) app.select(ch);
       }
       if (g.mode && app.posing?.setMode) app.posing.setMode(g.mode);
+      // Regia: {tool: 'direction', section} opens the panel on that section
+      if (g.section && g.tool === 'direction' && app.direction?.openSection) { app.direction.openSection(g.section); return; }
       shell.openTool(g.tool);
       if (g.mode && shell.activeToolId === g.tool && !(g.tool === 'pose' && g.mode === 'rotate' && app.selection.part)) {
         const hint = { rotate: 'Tocca una parte del corpo, poi trascina un anello', ik: 'Trascina mani, piedi, testa o bacino', line: 'Disegna una curva sopra il personaggio', move: 'Trascina l\'anello a terra per spostare' }[g.mode];

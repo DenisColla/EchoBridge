@@ -10,7 +10,7 @@ const file = process.argv[2];
 const labels = JSON.parse(fs.readFileSync(file, 'utf8'));
 const topicsFile = file.replace(/(\.json)?$/, '.topics.json');
 const resolved = fs.existsSync(topicsFile) ? JSON.parse(fs.readFileSync(topicsFile, 'utf8')) : null;
-const norm = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ');
+const norm = (s) => s.replace(/\u00ad/g, '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ');
 const hay = labels.map(norm).join('\n');
 const missing = new Map();
 const topics = resolved || TOPICS.filter((t) => t.status !== 'planned').map((t) => ({ id: t.id, lines: [...t.steps, ...(t.tips || [])].map((x) => (typeof x === 'string' ? x : x.t)) }));

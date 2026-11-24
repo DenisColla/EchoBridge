@@ -213,6 +213,51 @@ module.exports = async (page, shot, log = console.log) => {
     await ev(() => window.__pv.shell.closePanel()); await wait(300);
   });
 
+  // Regia: every section of the panel, also after a talk, a gesture, a beat and a mark (their
+  // follow-up controls), the pair choosers and the Regia row of the character menu with its menus
+  if (ids.includes('direction') && await ev(() => typeof window.__pv.app.direction?.pair === 'function')) await block('regia', async () => {
+    await ev(() => { const { app } = window.__pv; window.__collectSnap = app.serialize(); });
+    await ev(() => {
+      const { app } = window.__pv;
+      const a = app.characters[0];
+      a.root.position.set(-0.5, 0, 0); a.root.rotation.y = 1.2; a.root.updateMatrixWorld(true); a.dispatchEvent({ type: 'placement' });
+      app.addCharacter({ preset: 'm_normal', name: 'Marco', position: [0.6, 0, 0.1], rotationY: -1.3 });
+      app.select(a, null);
+    });
+    await wait(600);
+    const at = { x: 200, y: 300 };
+    await ev(() => window.__pv.shell.openTool('direction')); await wait(500);
+    const secs = await ev(() => window.__pv.app.direction.sections().map((s) => s.id));
+    for (const id of secs) { await ev((id) => window.__pv.app.direction.openSection(id), id); await wait(500); await expand(); await grab('.pv-panel'); }
+    // after an action: talk (roles, mouth, reactions…), gaze links, a gesture with its follow-up, a beat with its takes, marks
+    const acts = [
+      ['dialogue', async () => { const D = window.__pv.app.direction, [a, b] = D.pair(); await D.dialogue.linkPair(a, b); await D.dialogue.start(a, b); }],
+      ['interactions', async () => { const D = window.__pv.app.direction, [a, b] = D.pair(); await D.gestures.perform('porgi', a, b); }],
+      ['acting', async () => { const D = window.__pv.app.direction, [a] = D.pair(); await D.acting.play('think', a, { toast: false }); }],
+      ['blocking', async () => { const D = window.__pv.app.direction; D.marks.add(0, 1.2); D.marks.add(1, 1.2); }],
+      ['shots', async () => { await window.__pv.app.direction.shots.shoot('campo', { animate: false, toast: false }); }],
+    ];
+    for (const [id, fn] of acts) {
+      if (!secs.includes(id)) continue;
+      await ev(fn, null, 90000);
+      await ev((id) => window.__pv.app.direction.openSection(id), id); await wait(900); await expand(); await grab('.pv-panel');
+    }
+    // pair choosers (never awaited: they settle when the menu closes)
+    await ev((at) => { const D = window.__pv.app.direction; D.chooseCharacter({ ...at, title: 'Chi?' }); }, at); await wait(500); await grab('#pv-layers'); await escAll();
+    await ev((at) => { const D = window.__pv.app.direction; D.choosePartner(D.pair()[0], { ...at, ask: 'always' }); }, at); await wait(500); await grab('#pv-layers'); await escAll();
+    // the character menu (long press) with its Regia row, then each tile that opens a menu
+    await ev(() => window.__pv.shell.closePanel()); await wait(300);
+    const tiles = ['Guarda…', 'Gesto verso…', 'Recita…', 'Inquadra', 'Al posto…'];
+    await ev((at) => { const { app } = window.__pv; app.posing.characterMenu(app.characters[0], at.x, at.y); }, at); await wait(600); await grab('#pv-layers'); await escAll();
+    for (const t of tiles) {
+      await ev((at) => { const { app } = window.__pv; app.posing.characterMenu(app.characters[0], at.x, at.y); }, at); await wait(600);
+      if (await click(`#pv-layers .pv-modal:not(.leaving) .pv-menu-tile:has-text("${t}")`, 900)) await grab('#pv-layers');
+      await escAll();
+    }
+    await ev(() => { const { app } = window.__pv; app.deserialize(window.__collectSnap); app.history.reset(); delete window.__collectSnap; });
+    await wait(500);
+  });
+
   // menus on the stage (kit.stageMenu): hand / foot (tap), character (long press), objects and
   // light sources (long press), "Luce ambientale", "Cambia ambiente"; the stage buttons; Vista pulita
   if (await ev(() => !!window.__pv.app.objectActions && !!window.__pv.app.posing?.touchMenu)) await block('stage', async () => {
