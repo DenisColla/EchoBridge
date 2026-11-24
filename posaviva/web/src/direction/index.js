@@ -52,7 +52,7 @@
  *   distance(a, b) -> m (horizontal, hips to hips)
  *   axis(a, b) -> {a, b (eyes), mid, groundA, groundB, dir (A->B), normal (A's left), length,
  *                  side(point) -> -1|0|1, cameraSide}   line of action for the 180° rule
- *   isStanding(ch), isSeated(ch), groundAt(x, z) (terrain / exterior pieces / 0)
+ *   isStanding(ch), isSeated(ch), isReclined(ch) (lying), groundAt(x, z) (terrain / exterior pieces / 0)
  *   freeSpot(ch, worldPos) -> {position, exact} | null    nearest free standing spot (no move)
  *
  * Staging (each call = ONE undo step labelled as given, nested calls merge into the caller's)
@@ -63,8 +63,9 @@
  *       60 %), the torso follows a share of big turns (abdomen + chest, 'chest' / 'full'), 'full'
  *       also turns the whole body on the ground about the hips when standing (up to 20° left to
  *       the torso, none with square). amount 0..1 scales the body part (0 = only a glance).
- *       body: 'eyes' | 'head' | 'chest' | 'full'. A seated / lying character never spins: 'full'
- *       acts as 'chest'. The eyes end on the target (app.face.setLookAtPoint: a fixed point).
+ *       body: 'eyes' | 'head' | 'chest' | 'full'. A seated / kneeling character never spins:
+ *       'full' acts as 'chest'; a lying one only turns the head. The eyes end on the target
+ *       (app.face.setLookAtPoint: a fixed point).
  *   faceEachOther(a, b, {body = 'full', amount = 1, label}) -> {a, b} turn results
  *       standing people square up to each other on the spot; then heads and eyes meet.
  *   placeAt(ch, worldPos, yaw?, {check = true, label}) -> {position, rotationY, exact, released} | null
@@ -423,7 +424,7 @@ export function create(app, shell) {
     eyesWorld: (ch, out) => G.eyesWorld(ch, out), headWorld: (ch, out) => G.headWorld(ch, out),
     chestWorld: (ch, out) => G.chestWorld(ch, out), pelvisWorld: (ch, out) => G.pelvisWorld(ch, out),
     forward: (ch, opts, out) => G.forward(ch, opts, out), distance: (a, b) => G.distance(a, b),
-    axis: (a, b) => G.axis(app, a, b), isStanding: (ch) => G.isStanding(ch), isSeated: (ch) => G.isSeated(ch),
+    axis: (a, b) => G.axis(app, a, b), isStanding: (ch) => G.isStanding(ch), isSeated: (ch) => G.isSeated(ch), isReclined: (ch) => G.isReclined(ch),
     groundAt: (x, z) => G.groundAt(app, x, z), freeSpot: (ch, p) => G.freeSpot(app, ch, G.targetPoint(p)),
     yawBetween: G.yawBetween, pitchOf: G.pitchOf,
     // staging

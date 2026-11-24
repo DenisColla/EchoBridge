@@ -133,12 +133,27 @@ export function axis(app, a, b) {
   return { a: A, b: B, mid, groundA, groundB, dir, normal, length, side, cameraSide: side(app.camera.position) };
 }
 
-/** Standing on both feet (not on a seat, not sitting / lying on the floor). */
+/**
+ * Standing: not on a seat, the hips at standing height above the floor, the torso upright and
+ * at least one foot on the floor (a stride or a slope keeps the other one up). Lying, kneeling,
+ * crouching or sitting on the floor are not standing (they never spin on the spot).
+ */
 export function isStanding(ch) {
   if (seatMark(ch) > 0) return false;
   fresh(ch);
+  const s = ch.root.scale.y || 1, floor = ch.root.getWorldPosition(_a).y;
+  const hips = pelvisWorld(ch, _b).y - floor;
+  if (hips < 0.65 * s) return false;
+  if (eyesWorld(ch, _c).y - floor - hips < 0.4 * s) return false;
   const f = feetOnFloor(ch);
-  return !!(f.L && f.R);
+  return !!(f.L || f.R);
+}
+
+/** Lying or reclined: the spine (hips -> base of the neck) is closer to the floor than to upright. */
+export function isReclined(ch) {
+  fresh(ch);
+  const d = bonePos(ch, 'neck01', _c).sub(pelvisWorld(ch, _d));
+  return d.lengthSq() < 1e-8 || d.y / d.length() < 0.5;
 }
 
 /** Seated on a chair / stool / sofa (a seat pose fitted to a seat height). */
@@ -288,8 +303,10 @@ export function turnTowardPoint(app, ch, T, { amount = 1, body = 'chest', square
   amount = clamp(Number.isFinite(amount) ? amount : 1, 0, 1);
   let mode = ['eyes', 'head', 'chest', 'full'].includes(body) ? body : 'chest';
   if (!rig || !controls) mode = 'eyes';
-  // a seated or lying person does not spin on the spot: the torso turns instead
+  // a seated or lying person does not spin on the spot: the torso turns instead; a lying one
+  // does not twist on the floor either: only the head (and the eyes)
   if (mode === 'full' && !isStanding(ch)) mode = 'chest';
+  if ((mode === 'chest' || mode === 'full') && isReclined(ch)) mode = 'head';
   const out = { yaw: 0, pitch: 0, body: 0, chest: 0, head: 0, eyes: 0, reached: false, mode };
   fresh(ch);
 
