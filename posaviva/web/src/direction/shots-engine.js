@@ -229,6 +229,16 @@ export class ShotEngine {
     return best;
   }
 
+  /** penalty for a face turned away from the camera at C (0 when it looks within ~80° of it) */
+  facing(C, b, w = 4, thr = 0.15) {
+    _v.subVectors(C, b.eyes).setY(0);
+    if (_v.lengthSq() < 1e-6) return 0;
+    _v.normalize();
+    const f = b.fwd.x * _v.x + b.fwd.z * _v.z;
+    const h = Math.hypot(b.fwd.x, b.fwd.z) || 1;
+    return Math.max(0, thr - f / h) * w;
+  }
+
   /** true when C is inside (or too close to) a body */
   insideBody(C, bodies, margin = 0.12) {
     for (const b of bodies.values()) for (const s of b.spheres) if (s.c.distanceToSquared(C) < (s.r + margin) ** 2) return true;
@@ -303,7 +313,34 @@ export class ShotEngine {
       _box.copy(o.box).expandByScalar(0.08);
       if (_box.containsPoint(C)) return true;
     }
-    return C.y > this.ceilingAt(C.x, C.z, occ) - 0.12;
+    if (C.y > this.ceilingAt(C.x, C.z, occ) - 0.12) return true;
+    return !this.inRoom(C);
+  }
+
+  /**
+   * The room (a 'stanza' prop) the people of a shot are in, set by each solve: the camera stays
+   * inside it or beyond one of its missing walls (the open front of a set), never behind a wall.
+   */
+  roomOf(P) {
+    for (const p of [...(this.app.props?.props || [])].reverse()) {
+      if (p.type?.id !== 'stanza' || !p.root.visible || p.hold) continue;
+      const r = { W: p.params.width * (p.scale || 1), D: p.params.depth * (p.scale || 1), yaw: p.root.rotation.y, cx: p.root.position.x, cz: p.root.position.z, walls: p.params.walls || '3' };
+      const l = toRoom(r, P.x, P.z);
+      if (Math.abs(l.x) <= r.W / 2 && Math.abs(l.z) <= r.D / 2) return r;
+    }
+    return null;
+  }
+
+  inRoom(C) {
+    const r = this._room;
+    if (!r) return true;
+    const l = toRoom(r, C.x, C.z), m = 0.18;
+    const walls = r.walls === '4' ? ['fondo', 'sinistra', 'destra', 'davanti'] : r.walls === '2' ? ['fondo', 'sinistra'] : ['fondo', 'sinistra', 'destra'];
+    if (walls.includes('fondo') && l.z < -r.D / 2 + m) return false;
+    if (walls.includes('davanti') && l.z > r.D / 2 - m) return false;
+    if (walls.includes('sinistra') && l.x < -r.W / 2 + m) return false;
+    if (walls.includes('destra') && l.x > r.W / 2 - m) return false;
+    return true;
   }
 
   groundAt(x, z) { return this.dir.groundAt(x, z); }
@@ -315,10 +352,11 @@ export class ShotEngine {
    */
   pick(cands, occ, t0) {
     const ok = cands.filter((c) => Number.isFinite(c.score)).sort((p, q) => p.score - q.score);
-    let los = 0, best = null;
-    for (const c of ok.slice(0, 18)) {
+    let los = 0, bad = 0, best = null;
+    for (const c of ok) {
+      if (los >= 18) break;
+      if (this.badSpot(c.O.C, occ)) { bad++; continue; }
       los++;
-      if (this.badSpot(c.O.C, occ)) continue;
       let hidden = 0;
       for (const P of c.los) if (this.blocked(c.O.C, P, occ)) hidden++;
       if (!hidden) { best = c; break; }
@@ -326,7 +364,7 @@ export class ShotEngine {
     }
     // nowhere clear (a cramped corner): the best framing all the same, reported as not clear
     if (!best && ok.length) { best = ok[0]; best._hidden = 99; }
-    this.stats = { cands: cands.length, valid: ok.length, los, ms: +(performance.now() - t0).toFixed(1) };
+    this.stats = { cands: cands.length, valid: ok.length, bad, los, ms: +(performance.now() - t0).toFixed(1) };
     if (!best) return null;
     return { O: best.O, view: this.view(best.O), meta: best.meta, clear: !best._hidden, score: best.score };
   }
@@ -349,6 +387,7 @@ export class ShotEngine {
     const bS = bodies.get(S);
     if (!bS) return null;
     const k = bS.k, ES = bS.eyes;
+    this._room = this.roomOf(ES);
     const size = SIZES[opts.size] || SIZES.cu;
     const fNom = opts.lens || (opts.size === 'ms' ? 50 : opts.size === 'mcu' ? 65 : 85);
     const fh = Math.max(size.fh * k, (size.fw * k) / Fr.fa);
@@ -385,7 +424,7 @@ export class ShotEngine {
           if (this.insideBody(C, bodies)) score = Infinity;
           else {
             const hidden = this.bodyOcclusion(C, bS.face, bodies, S);
-            score += hidden * 8;
+            score += hidden * 8 + this.facing(C, bS);
             // a clean single: the partner kept out of the frame (a little edge at most)
             const bP = P ? bodies.get(P) : null;
             if (bP) {
@@ -424,6 +463,7 @@ export class ShotEngine {
     const bS = bodies.get(S), bF = bodies.get(F);
     if (!bS || !bF) return null;
     const kS = bS.k, kF = bF.k, ES = bS.eyes, EF = bF.eyes;
+    this._room = this.roomOf(_w.copy(ES).add(EF).multiplyScalar(0.5));
     const ax = this.dir.axis(S, F);
     const u = ax.dir, nrm = ax.normal.clone().multiplyScalar(opts.side || 1);
     const size = SIZES[opts.size] || SIZES.mcu;
@@ -460,7 +500,7 @@ export class ShotEngine {
             // the back of the head at the edge (half in the frame), not cut above it
             score += Math.min(2, Math.abs(pf.u - -sS * 0.95)) * 1.2;
             if (pf.v > 0.92) score += (pf.v - 0.92) * 3;
-            score += this.bodyOcclusion(C, bS.face, bodies, S) * 8;
+            score += this.bodyOcclusion(C, bS.face, bodies, S) * 8 + this.facing(C, bS);
             const top = this.project(O, _w.copy(ES).addScaledVector(UP, 0.13 * kS));
             if (!top.ok || top.v > 1.08) score += 3;
           }
@@ -483,6 +523,7 @@ export class ShotEngine {
     const kM = Math.max(bA.k, bB.k);
     const fNom = opts.lens || 35;
     const M = bA.eyes.clone().add(bB.eyes).multiplyScalar(0.5);
+    this._room = this.roomOf(M);
     const lo = Math.min(bA.eyes.y, bB.eyes.y), hi = Math.max(bA.eyes.y, bB.eyes.y);
     const mode = opts.height || 'eye';
     const h0 = mode === 'low' ? Math.max(Math.min(bA.floor, bB.floor) + 0.35, lo - 0.65 * kM) : mode === 'high' ? hi + 0.9 * kM : (lo + hi) / 2;
@@ -493,24 +534,29 @@ export class ShotEngine {
       const dirC = nrm.clone().multiplyScalar(Math.cos(phi * D2R)).addScaledVector(ax.dir, Math.sin(phi * D2R)).normalize();
       const perp = ax.length * Math.cos(phi * D2R);
       for (const sep of [0.62, 0.72, 0.52]) {
-        for (const dv of [0, -0.12]) {
-          const Dsep = perp / (sep * this.tanXf(fNom, Fr));
-          const Dfh = fhMin / (2 * this.tanYf(fNom, Fr));
-          const D = Math.max(Dsep, Dfh, 1.1);
+        // closer with a wider lens (same framing) when a wall or furniture is in the way
+        for (const [ds, dh] of [[1, 0], [1, 0.25 * kM], [0.78, 0], [0.62, 0], [0.62, 0.3 * kM]]) {
+          const f = Math.max(18, fNom * ds);
+          const Dsep = perp / (sep * this.tanXf(f, Fr));
+          const Dfh = fhMin / (2 * this.tanYf(f, Fr));
+          const D = Math.max(Dsep, Dfh, 0.9);
           const C = M.clone().addScaledVector(dirC, D);
-          C.y = Math.max(this.groundAt(C.x, C.z) + 0.3, h0);
-          const O = this.orient(C, M, 0, 1 / 3 + dv, fNom, Fr);
-          let score = Math.abs(phi - 18) / 30 + Math.abs(sep - 0.62) * 3 + Math.abs(dv) * 4;
+          C.y = Math.max(this.groundAt(C.x, C.z) + 0.3, h0 + dh);
+          const dv = dh ? -0.1 : 0;
+          const O = this.orient(C, M, 0, 1 / 3 + dv, f, Fr);
+          let score = Math.abs(phi - 18) / 30 + Math.abs(sep - 0.62) * 3 + Math.abs(Math.log(f / fNom)) * 1.6 + dh * 2;
           if (this.insideBody(C, bodies)) score = Infinity;
           else {
             score += this.bodyOcclusion(C, bA.face, bodies, A) * 6 + this.bodyOcclusion(C, bB.face, bodies, B) * 6;
+            // both faces seen (in profile at least): nobody shot from behind
+            score += this.facing(C, bA, 5, -0.3) + this.facing(C, bB, 5, -0.3);
             for (const b of [bA, bB]) {
               const pe = this.project(O, b.eyes), pt = this.project(O, _w.copy(b.eyes).addScaledVector(UP, 0.13 * b.k));
               if (!pe.ok || Math.abs(pe.u) > 0.86) score += 4;
               if (!pt.ok || pt.v > 0.97) score += 3;
             }
           }
-          cands.push({ O, score, los: [bA.face[0], bB.face[0]], meta: { f: fNom, phi } });
+          cands.push({ O, score, los: [bA.face[0], bB.face[0]], meta: { f, phi } });
         }
       }
     }
@@ -544,6 +590,7 @@ export class ShotEngine {
       box.union(_box);
     }
     const C0 = box.getCenter(new THREE.Vector3());
+    this._room = this.roomOf(core.getCenter(_w));
     const [a, b] = opts.pair || [];
     let nrm;
     if (a && b && bodies.get(a) && bodies.get(b)) nrm = this.dir.axis(a, b).normal.clone().multiplyScalar(opts.side || 1);
@@ -559,7 +606,7 @@ export class ShotEngine {
     for (let i = 0; i < 8; i++) corners.push(new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z));
     const fits = (O) => corners.every((P) => { const p = this.project(O, P); return p.ok && Math.abs(p.u) <= 0.92 && Math.abs(p.v) <= 0.92; });
     const cands = [];
-    for (const phi of [30, -30, 15, -15, 45, -45, 0, 60, -60]) {
+    for (const phi of [30, -30, 15, -15, 45, -45, 0, 60, -60, 75, -75, 88, -88]) {
       const dirC = rotY(nrm, phi * D2R);
       // the shortest distance at which everything fits (bisection on the distance)
       let lo = 0.8, hi = 30, Dfit = hi;
@@ -572,16 +619,56 @@ export class ShotEngine {
       // closer with a wider lens when something is in the way (a wall behind the camera)
       const los = [];
       for (const bb of bodies.values()) los.push(bb.face[0]);
-      for (const ds of [1, 0.85, 0.72, 0.6, 0.5]) {
+      for (const ds of [1, 0.85, 0.72, 0.6, 0.5, 0.42]) {
         const f = Math.max(14, fNom * ds);
         const O = at(Dfit * ds, f);
-        let score = Math.abs(phi - 30) / 40 + Math.abs(Math.log(f / fNom)) * 1.5;
+        let score = Math.abs(phi - 30) / 40 + Math.abs(Math.log(f / fNom)) * 1.5 + (f < 20 ? (20 - f) * 0.08 : 0);
         if (this.insideBody(O.C, bodies, 0.2)) score = Infinity;
-        else if (!fits(O)) score += 2;
+        else {
+          if (!fits(O)) score += 2;
+          // nobody's face hidden behind somebody else
+          for (const bb of bodies.values()) score += this.bodyOcclusion(O.C, [bb.face[0]], bodies, bb.ch) * 1.5;
+        }
         cands.push({ O, score, los, meta: { f, phi } });
       }
     }
     return this.pick(cands, occ, t0);
+  }
+
+  // ------------------------------------------------------------------ choosing the side of the line
+  /**
+   * How good side s (relative to axis(a, b)) is for the camera: the bodies open toward it (chests
+   * turned to that side: faces seen) and room to stand there (no wall or tall furniture within
+   * a couple of meters). Higher is better.
+   */
+  sideScore(a, b, s) {
+    const ax = this.dir.axis(a, b);
+    const n = ax.normal.clone().multiplyScalar(s);
+    let open = 0;
+    for (const c of [a, b]) {
+      const f = this.dir.forward(c, { part: 'chest' });
+      open += f.x * n.x + f.z * n.z;
+    }
+    // free distance along the normal from the middle, at chest height
+    const occ = this.occluders();
+    const O = ax.mid.clone();
+    O.y = Math.max(ax.groundA.y, ax.groundB.y) + 1.1;
+    let free = 3;
+    _rc.set(O, n); _rc.near = 0.2; _rc.far = 3;
+    for (const o of occ) {
+      if (o.flat || o.box.max.y < O.y - 0.2) continue;
+      const hit = _rc.intersectObjects(o.meshes, false)[0];
+      if (hit && hit.distance < free) free = hit.distance;
+    }
+    _rc.near = 0; _rc.far = Infinity;
+    return open + (free / 3) * 1.2;
+  }
+
+  /** The better side for a first shot of (a, b): the current camera side unless the other is clearly more open. */
+  openSide(a, b) {
+    const cur = this.dir.axis(a, b).cameraSide || 1;
+    const sc = this.sideScore(a, b, cur), so = this.sideScore(a, b, -cur);
+    return so > sc + 0.35 ? -cur : cur;
   }
 
   // ------------------------------------------------------------------ mirror (back to the right side)
@@ -593,6 +680,12 @@ export class ShotEngine {
     const rig = this.app.sceneTools?.camera;
     return { p: refl(cam.position).toArray().map(r4), t: refl(t).toArray().map(r4), f: r4(rig?.focal ?? 50), r: 0 };
   }
+}
+
+/** world (x, z) -> room-local (x right, z toward the open front) */
+function toRoom(r, x, z) {
+  const dx = x - r.cx, dz = z - r.cz, c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
 }
 
 /** sign of the rotation (about +Y) that takes horizontal base toward n */
