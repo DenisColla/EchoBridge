@@ -168,8 +168,17 @@ export class BlockingMap {
       const f = this.dir.forward(ch, { part: 'chest' });
       const k = ch.root.scale.y || 1;
       const role = ch === a ? 'a' : ch === b ? 'b' : 'other';
-      return { ch, x: P.x, z: P.z, yaw: Math.atan2(f.x, f.z), r: 0.24 * k, color: COLORS[role], role, seated: !this.dir.isStanding(ch) };
+      return { ch, x: P.x, z: P.z, yaw: Math.atan2(f.x, f.z), r: 0.24 * k, color: COLORS[role], role, seated: this._seated(ch) };
     });
+  }
+
+  /** not standing (seated, kneeling, lying): checked at most twice a second per person (feet tests) */
+  _seated(ch) {
+    const now = performance.now();
+    let c = this._st?.get(ch);
+    if (!this._st) this._st = new WeakMap();
+    if (!c || now - c.t > 500) { c = { t: now, v: !this.dir.isStanding(ch) }; this._st.set(ch, c); }
+    return c.v;
   }
 
   cameraInfo() {

@@ -64,8 +64,6 @@ export function install(app, dir) {
     return firstOf(a, b) === a ? s : -s;
   }
   function setSide(a, b, s) { state.sides[keyOf(a, b)] = firstOf(a, b) === a ? s : -s; }
-  /** the side the camera is on now, relative to axis(a, b) (1 when on the line) */
-  const cameraSide = (a, b) => dir.axis(a, b).cameraSide || 1;
   /**
    * the side a shot of (a, b) uses: the established one, else where the camera is now unless the
    * other side is clearly more open (faces turned to it, room for the camera: not behind a wall)

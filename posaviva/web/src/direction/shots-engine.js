@@ -331,6 +331,21 @@ export class ShotEngine {
     return null;
   }
 
+  /** how far (m, horizontal) from P along horizontal unit dir the camera stays inside the shot's room (Infinity without one) */
+  roomReach(P, dir, m = 0.3) {
+    const r = this._room;
+    if (!r) return Infinity;
+    const l = toRoom(r, P.x, P.z), c = Math.cos(r.yaw), s = Math.sin(r.yaw);
+    const lx = dir.x * c - dir.z * s, lz = dir.x * s + dir.z * c;
+    const walls = r.walls === '4' ? ['fondo', 'sinistra', 'destra', 'davanti'] : r.walls === '2' ? ['fondo', 'sinistra'] : ['fondo', 'sinistra', 'destra'];
+    let t = Infinity;
+    if (walls.includes('fondo') && lz < -1e-6) t = Math.min(t, (l.z - (-r.D / 2 + m)) / -lz);
+    if (walls.includes('davanti') && lz > 1e-6) t = Math.min(t, (r.D / 2 - m - l.z) / lz);
+    if (walls.includes('sinistra') && lx < -1e-6) t = Math.min(t, (l.x - (-r.W / 2 + m)) / -lx);
+    if (walls.includes('destra') && lx > 1e-6) t = Math.min(t, (r.W / 2 - m - l.x) / lx);
+    return Math.max(0, t);
+  }
+
   inRoom(C) {
     const r = this._room;
     if (!r) return true;
@@ -619,7 +634,12 @@ export class ShotEngine {
       // closer with a wider lens when something is in the way (a wall behind the camera)
       const los = [];
       for (const bb of bodies.values()) los.push(bb.face[0]);
-      for (const ds of [1, 0.85, 0.72, 0.6, 0.5, 0.42]) {
+      // in a room: as far as its walls allow in that direction (then a wider lens keeps the fit)
+      const Dmax = this.roomReach(C0, dirC, 0.35);
+      const scales = [1, 0.85, 0.72, 0.6, 0.5, 0.42];
+      if (Dmax < Dfit) for (const k of [0.98, 0.8]) scales.push((Dmax * k) / Dfit);
+      for (const ds of scales) {
+        if (!(ds > 0.05)) continue;
         const f = Math.max(14, fNom * ds);
         const O = at(Dfit * ds, f);
         let score = Math.abs(phi - 30) / 40 + Math.abs(Math.log(f / fNom)) * 1.5 + (f < 20 ? (20 - f) * 0.08 : 0);
