@@ -568,8 +568,10 @@ export function createGestures(app, dir) {
     const upper = { partA: 'trunk', partB: 'trunk', minY: hips };
     trace('hug placed', () => ({ d: r3(dir.distance(a, b)), upper: r3(coreGap(a, b, upper).gap), legs: r3(coreGap(a, b, { maxY: hips }).gap), modes: [mA, mB] }));
     fitDistance(a, b, dressMargin(a) + dressMargin(b) + 0.004, 0.35, upper);
-    const legs = coreGap(a, b, { maxY: hips });
-    if (legs.gap < 0.006) fitDistance(a, b, 0.006, 0.1, { maxY: hips });
+    // knees and shins must not cross (the feet are staggered by the stances)
+    const shins = { minY: Math.min(a.root.position.y, b.root.position.y) + 0.22 * (scaleOf(a) + scaleOf(b)) / 2, maxY: hips };
+    const legs = coreGap(a, b, shins);
+    if (legs.gap < 0.004) fitDistance(a, b, 0.004, 0.08, shins);
     trace('hug fitted', () => ({ d: r3(dir.distance(a, b)), upper: coreGap(a, b, upper), legs: r3(coreGap(a, b, { maxY: hips }).gap) }));
     // the arms (each person: left arm high, right arm low; tall: both high, short: both low)
     const plan = { hug: [['L', 'high'], ['R', 'low']], hug_tall: [['L', 'high'], ['R', 'mid']], hug_short: [['L', 'mid'], ['R', 'low']] };
@@ -581,7 +583,7 @@ export function createGestures(app, dir) {
       for (const [p, q, m] of [[a, b, mA], [b, a, mB]]) {
         for (const [side, lvl] of plan[m]) {
           if (holds(p, side)) continue; // a hand holding something stays as it is
-          errs.push(wrapArm(p, q, side, lvl, m === 'hug_tall'));
+          errs.push(wrapArm(p, q, side, lvl, true));
           if (C().has(p, 'hand.' + side)) { C().suspend(p, 'hand.' + side, true); placed.push([p, 'hand.' + side]); }
         }
       }
