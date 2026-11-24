@@ -49,7 +49,8 @@ export const VARIANTS = [
 // sphere model of a body (bone, radius for an adult; bone heads in world space)
 const BODY = [
   ['neck01', 0.065], ['spine01', 0.17], ['spine03', 0.155], ['spine05', 0.16],
-  ['upperarm01.L', 0.075], ['upperarm01.R', 0.075], ['upperarm02.L', 0.06], ['upperarm02.R', 0.06],
+  ['shoulder01.L', 0.085], ['shoulder01.R', 0.085],
+  ['upperarm01.L', 0.085], ['upperarm01.R', 0.085], ['upperarm02.L', 0.07], ['upperarm02.R', 0.07],
   ['lowerarm01.L', 0.055], ['lowerarm01.R', 0.055], ['lowerarm02.L', 0.05], ['lowerarm02.R', 0.05],
   ['wrist.L', 0.055], ['wrist.R', 0.055], ['upperleg01.L', 0.1], ['upperleg01.R', 0.1],
   ['upperleg02.L', 0.085], ['upperleg02.R', 0.085], ['lowerleg01.L', 0.07], ['lowerleg01.R', 0.07],
@@ -61,6 +62,45 @@ const _e = new THREE.Euler(0, 0, 0, 'YXZ');
 const _ray = new THREE.Ray(), _rc = new THREE.Raycaster(), _hit = new THREE.Vector3();
 const _box = new THREE.Box3();
 const DIRS4 = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, -1)];
+
+/**
+ * Hair volume as a few spheres in the rig's rest space (cached per hair geometry): long or curly
+ * hair of someone close (a partner leaning in) must count as cover for a face, as the bones do.
+ * The cells of a 3 × 3 × 3 grid over the hair's box that hold strands give {c, r} (rest space).
+ */
+const _hairCache = new WeakMap();
+function hairCells(geometry) {
+  const pos = geometry.getAttribute?.('position');
+  if (!pos || !pos.count) return [];
+  // (strands are built or moved in place: the cells follow the attribute's version)
+  // (the physics moves the strands a little every frame: a volume a few seconds old is good enough)
+  const hit = _hairCache.get(geometry), now = performance.now();
+  if (hit && hit.count === pos.count && (hit.version === pos.version || now - hit.t < 3000)) return hit.cells;
+  const cells = [];
+  const step = Math.max(1, Math.floor(pos.count / 4000)), n = 3;
+  // the box of the strands themselves (geometry.boundingBox may be older than the strands)
+  const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  for (let i = 0; i < pos.count; i += step) { _v.fromBufferAttribute(pos, i); min.min(_v); max.max(_v); }
+  const size = new THREE.Vector3().subVectors(max, min);
+  const acc = Array.from({ length: n * n * n }, () => ({ s: new THREE.Vector3(), k: 0, pts: [] }));
+  const idx = (v, a) => clamp(Math.floor(((v - min[a]) / (size[a] || 1)) * n), 0, n - 1);
+  let total = 0;
+  for (let i = 0; i < pos.count; i += step) {
+    _v.fromBufferAttribute(pos, i);
+    const c = acc[idx(_v.x, 'x') + n * (idx(_v.y, 'y') + n * idx(_v.z, 'z'))];
+    c.s.add(_v); c.k++; c.pts.push(_v.x, _v.y, _v.z); total++;
+  }
+  for (const c of acc) {
+    if (c.k < Math.max(8, total * 0.01)) continue; // a few stray strands are no cover
+    const ctr = c.s.divideScalar(c.k);
+    let r2 = 0;
+    for (let j = 0; j < c.pts.length; j += 3) r2 = Math.max(r2, (c.pts[j] - ctr.x) ** 2 + (c.pts[j + 1] - ctr.y) ** 2 + (c.pts[j + 2] - ctr.z) ** 2);
+    cells.push({ c: ctr.clone(), r: Math.sqrt(r2) });
+  }
+  _hairCache.set(geometry, { version: pos.version, count: pos.count, cells, t: now });
+  return cells;
+}
+const _hm = new THREE.Matrix4();
 
 /** Body scale (1 = adult of the default height): rest head height × placement scale. */
 export function bodyScale(ch) {
@@ -171,6 +211,26 @@ export class ShotEngine {
         const i = ch.model.boneIndex.get(name);
         if (i == null) continue;
         spheres.push({ c: new THREE.Vector3().setFromMatrixPosition(ch.bones[i].matrixWorld), r: r * k });
+      }
+      // the top of the shoulders (trapezius, the sleeve's seam) between the chest and each shoulder
+      const i5 = ch.model.boneIndex.get('spine05');
+      for (const sd of ['L', 'R']) {
+        const j = ch.model.boneIndex.get('shoulder01.' + sd);
+        if (i5 == null || j == null) continue;
+        const a = new THREE.Vector3().setFromMatrixPosition(ch.bones[i5].matrixWorld), b = _w.setFromMatrixPosition(ch.bones[j].matrixWorld);
+        spheres.push({ c: a.lerp(b, 0.6), r: 0.09 * k });
+      }
+      // the hair, carried by the head (rest space -> world through the head bone)
+      const hi = ch.model.boneIndex.get('head');
+      for (const m of ch.attachments || []) {
+        if (m.name !== 'hair' || !m.visible || !m.userData?.headRest || hi == null) continue;
+        _hm.copy(m.userData.headRest).invert().premultiply(ch.bones[hi].matrixWorld);
+        const sc = _v.setFromMatrixScale(_hm).x || 1;
+        for (const cell of hairCells(m.geometry)) {
+          const c = cell.c.clone().applyMatrix4(_hm), r = cell.r * sc;
+          if (c.distanceTo(head) + r < 0.13 * k) continue; // short hair: inside the head's own sphere
+          spheres.push({ c, r, hair: true });
+        }
       }
       const fwd = this.dir.forward(ch, { part: 'head', flat: false });
       const side = new THREE.Vector3().crossVectors(UP, fwd).normalize();
@@ -305,6 +365,13 @@ export class ShotEngine {
       if (o.flat) continue;
       if (o.enclosure) {
         if (!o.box.containsPoint(C)) continue;
+        // well inside a Stanza's floor plan (> 0.25 m from every wall line): nothing to ray
+        if (o.room) {
+          const p = o.room;
+          const r = o._rect || (o._rect = { W: p.params.width * (p.scale || 1), D: p.params.depth * (p.scale || 1), yaw: p.root.rotation.y, cx: p.root.position.x, cz: p.root.position.z });
+          const l = toRoom(r, C.x, C.z);
+          if (Math.abs(l.x) < r.W / 2 - 0.25 && Math.abs(l.z) < r.D / 2 - 0.25) continue;
+        }
         _rc.far = 0.2; _rc.near = 0;
         for (const d of DIRS4) { _rc.set(C, d); if (_rc.intersectObjects(o.meshes, false).length) { _rc.far = Infinity; return true; } }
         _rc.far = Infinity;
@@ -381,7 +448,7 @@ export class ShotEngine {
     if (!best && ok.length) { best = ok[0]; best._hidden = 99; }
     this.stats = { cands: cands.length, valid: ok.length, bad, los, ms: +(performance.now() - t0).toFixed(1) };
     if (!best) return null;
-    return { O: best.O, view: this.view(best.O), meta: best.meta, clear: !best._hidden, score: best.score };
+    return { O: best.O, view: this.view(best.O), meta: best.meta, clear: !best._hidden && !(best.hb > 1), score: best.score };
   }
 
   /** camera height for a mode around reference eye heights (lo, hi) and a body scale */
@@ -425,20 +492,21 @@ export class ShotEngine {
     const mode = opts.height || 'eye';
     const hBase = this.heightFor(mode, ES.y, ES.y, k, bS.floor) ?? ES.y;
     const gaze = P && bodies.get(P) ? bodies.get(P).eyes : ES.clone().addScaledVector(base, 2);
-    for (const da of [0, 8, -8, 16, -14, 26, -22, 36]) {
+    // (the last angles and heights are fallbacks: a partner close by, between the camera and the face)
+    for (const da of [0, 8, -8, 16, -14, 26, -22, 36, 50, -34, 66]) {
       const a = a0 + da * D2R;
       const dirC = rotY(base, sgnA * a);
       for (const ds of [1, 0.85, 1.2, 0.7]) {
-        for (const dh of [0, 0.12 * k, -0.1 * k]) {
+        for (const dh of [0, 0.12 * k, -0.1 * k, 0.32 * k, -0.25 * k]) {
           const D = D0 * ds;
           const C = ES.clone().addScaledVector(dirC, D);
           C.y = Math.max(this.groundAt(C.x, C.z) + 0.25, hBase + dh);
           const f = clamp(fNom * ds, 18, 200);
           const O = this.compose(C, ES, gaze, f, Fr, Fr.fa < 0.8 ? 0.16 : 1 / 3);
-          let score = Math.abs(da) / 22 + Math.abs(Math.log(ds)) * 2.2 + Math.abs(dh) * 2;
+          let score = Math.abs(da) / 22 + Math.abs(Math.log(ds)) * 2.2 + Math.abs(dh) * 2, hidden = 0;
           if (this.insideBody(C, bodies)) score = Infinity;
           else {
-            const hidden = this.bodyOcclusion(C, bS.face, bodies, S);
+            hidden = this.bodyOcclusion(C, bS.face, bodies, S);
             score += hidden * 8 + this.facing(C, bS);
             // a clean single: the partner kept out of the frame (a little edge at most)
             const bP = P ? bodies.get(P) : null;
@@ -450,7 +518,7 @@ export class ShotEngine {
             const top = this.project(O, _w.copy(ES).addScaledVector(UP, 0.13 * k));
             if (!top.ok || top.v > 1.08) score += 3;
           }
-          cands.push({ O, score, los: [bS.face[0], bS.face[3]], meta: { f, size: opts.size || 'cu', alpha: a / D2R } });
+          cands.push({ O, score, hb: hidden, los: [bS.face[0], bS.face[3]], meta: { f, size: opts.size || 'cu', alpha: a / D2R } });
         }
       }
     }
@@ -503,7 +571,7 @@ export class ShotEngine {
           const fRaw = this.focalFor(fh, D, Fr);
           const f = clamp(fRaw, 28, 135);
           const O = this.compose(C, ES, EF, f, Fr, Fr.fa < 0.8 ? 0.2 : 1 / 3);
-          let score = Math.abs(Math.log(f / fNom)) * 1.4 + Math.abs(Math.log(f / fRaw)) * 3 + Math.abs(b - pref) * 0.6 + Math.abs(dh) * 2.5;
+          let score = Math.abs(Math.log(f / fNom)) * 1.4 + Math.abs(Math.log(f / fRaw)) * 3 + Math.abs(b - pref) * 0.6 + Math.abs(dh) * 2.5, hb = 0;
           const pf = this.project(O, headF);
           if (!pf.ok || pf.z < 0.28 || this.insideBody(C, bodies, 0.1)) score = Infinity;
           else {
@@ -515,11 +583,12 @@ export class ShotEngine {
             // the back of the head at the edge (half in the frame), not cut above it
             score += Math.min(2, Math.abs(pf.u - -sS * 0.95)) * 1.2;
             if (pf.v > 0.92) score += (pf.v - 0.92) * 3;
-            score += this.bodyOcclusion(C, bS.face, bodies, S) * 8 + this.facing(C, bS);
+            hb = this.bodyOcclusion(C, bS.face, bodies, S);
+            score += hb * 8 + this.facing(C, bS);
             const top = this.project(O, _w.copy(ES).addScaledVector(UP, 0.13 * kS));
             if (!top.ok || top.v > 1.08) score += 3;
           }
-          cands.push({ O, score, los: [bS.face[0], bS.face[3]], meta: { f, back: b, lat: l * kF, size: opts.size || 'mcu' } });
+          cands.push({ O, score, hb, los: [bS.face[0], bS.face[3]], meta: { f, back: b, lat: l * kF, size: opts.size || 'mcu' } });
         }
       }
     }
@@ -559,10 +628,11 @@ export class ShotEngine {
           C.y = Math.max(this.groundAt(C.x, C.z) + 0.3, h0 + dh);
           const dv = dh ? -0.1 : 0;
           const O = this.orient(C, M, 0, 1 / 3 + dv, f, Fr);
-          let score = Math.abs(phi - 18) / 30 + Math.abs(sep - 0.62) * 3 + Math.abs(Math.log(f / fNom)) * 1.6 + dh * 2;
+          let score = Math.abs(phi - 18) / 30 + Math.abs(sep - 0.62) * 3 + Math.abs(Math.log(f / fNom)) * 1.6 + dh * 2, hb = 0;
           if (this.insideBody(C, bodies)) score = Infinity;
           else {
-            score += this.bodyOcclusion(C, bA.face, bodies, A) * 6 + this.bodyOcclusion(C, bB.face, bodies, B) * 6;
+            hb = this.bodyOcclusion(C, bA.face, bodies, A) + this.bodyOcclusion(C, bB.face, bodies, B);
+            score += hb * 6;
             // both faces seen (in profile at least): nobody shot from behind
             score += this.facing(C, bA, 5, -0.3) + this.facing(C, bB, 5, -0.3);
             for (const b of [bA, bB]) {
@@ -571,7 +641,7 @@ export class ShotEngine {
               if (!pt.ok || pt.v > 0.97) score += 3;
             }
           }
-          cands.push({ O, score, los: [bA.face[0], bB.face[0], bA.spheres[2].c, bB.spheres[2].c], meta: { f, phi } });
+          cands.push({ O, score, hb, los: [bA.face[0], bB.face[0], bA.spheres[2].c, bB.spheres[2].c], meta: { f, phi } });
         }
       }
     }
