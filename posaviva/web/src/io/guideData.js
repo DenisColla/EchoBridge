@@ -74,6 +74,9 @@ const hasClean = (e) => typeof e.shell?.setCleanView === 'function';
 const hasResize = (e) => typeof e.shell?.sheetRange === 'function';
 const hasShortcuts = (e) => !!e.shell?.shortcuts;
 const hasLandscapes = (e) => typeof e.app?.landscapes?.generate === 'function';
+/** Phase B: the Regia group (web/src/direction/: direction between characters) */
+const hasRegia = (e) => typeof e.app?.direction?.pair === 'function' && e.tool('direction');
+const noRegia = (e) => !hasRegia(e);
 
 export const TOPICS = [
   // ------------------------------------------------------------------ primi passi
@@ -82,10 +85,12 @@ export const TOPICS = [
     summary: 'Barra degli strumenti, pannello, tasti in alto',
     keywords: 'interfaccia barra strumenti pannello menu schede orizzontale verticale indietro chiudere',
     steps: [
-      { t: 'In basso c\'è la barra degli strumenti: **Personaggi**, **Posa**, **Aspetto**, **Scena**, **Camera**, **Stile**. Toccane uno per aprire il suo pannello.', when: notTablet },
+      { t: 'In basso c\'è la barra degli strumenti: **Personaggi**, **Posa**, **Regia**, **Aspetto**, **Scena**, **Camera**, **Stile**. Toccane uno per aprire il suo pannello.', when: (e) => notTablet(e) && hasRegia(e) },
+      { t: 'In basso c\'è la barra degli strumenti: **Personaggi**, **Posa**, **Aspetto**, **Scena**, **Camera**, **Stile**. Toccane uno per aprire il suo pannello.', when: (e) => notTablet(e) && noRegia(e) },
       { t: 'Alcuni gruppi hanno più strumenti: li trovi come schede in cima al pannello (per esempio **Posa** › **Pose pronte** › **Mani** › **Viso**).', when: notTablet },
       { t: 'Trascina la maniglia del pannello in su o in giù per allargarlo o ridurlo; toccala per cambiare altezza. Trascinalo tutto in giù, o tocca [close], per chiuderlo.', when: notTablet },
-      { t: 'A sinistra c\'è la colonna degli strumenti: **Personaggi**, **Posa**, **Aspetto**, **Scena**, **Camera**, **Stile**. Toccane uno per aprire il suo pannello a destra, accanto alla vista.', when: isTablet },
+      { t: 'A sinistra c\'è la colonna degli strumenti: **Personaggi**, **Posa**, **Regia**, **Aspetto**, **Scena**, **Camera**, **Stile**. Toccane uno per aprire il suo pannello a destra, accanto alla vista.', when: (e) => isTablet(e) && hasRegia(e) },
+      { t: 'A sinistra c\'è la colonna degli strumenti: **Personaggi**, **Posa**, **Aspetto**, **Scena**, **Camera**, **Stile**. Toccane uno per aprire il suo pannello a destra, accanto alla vista.', when: (e) => isTablet(e) && noRegia(e) },
       { t: 'Sotto il gruppo aperto compaiono i suoi strumenti (per esempio **Posa**: **Pose pronte**, **Mani**, **Viso**): toccane uno per passare a quello.', when: isTablet },
       { t: 'Tocca [panelWide] in cima al pannello per allargarlo, oppure trascina il suo bordo sinistro. Tocca [close], o di nuovo il gruppo nella colonna, per chiuderlo e avere tutta la vista.', when: isTablet },
       'In alto a sinistra c\'è il personaggio selezionato: toccalo per aprire l\'elenco dei personaggi.',

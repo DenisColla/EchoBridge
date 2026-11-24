@@ -1,0 +1,59 @@
+/* Regia panel (direction/panel.js): pair bar, section tabs, empty state, placeholder card.
+   Sections keep their own styles in direction/<id>.css (prefix .pv-dir-<id>-). */
+
+/* ------------------------------------------------------------------ pair bar: "A ⇄ B" */
+.pv-dir-pair { display: flex; align-items: stretch; gap: 6px; margin: 2px 0 10px; }
+.pv-dir-who { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 9px; padding: 6px 8px 6px 11px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--elev); color: var(--text); text-align: left; transition: background .15s, border-color .15s; }
+.pv-dir-who:active { background: var(--elev-2); }
+.pv-dir-who > .pv-icon { flex: none; color: var(--faint); }
+.pv-dir-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 3px rgba(255, 255, 255, .06); }
+.pv-dir-who.a .pv-dir-dot { background: #a89dff; }
+.pv-dir-who.b .pv-dir-dot { background: #4fd1c5; }
+.pv-dir-who-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.pv-dir-who-text small { font-size: 11px; color: var(--muted); letter-spacing: .02em; }
+.pv-dir-name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pv-dir-swap { flex: none; width: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; border-radius: 14px;
+  background: none; color: var(--accent-hi); }
+.pv-dir-swap:active { background: var(--elev-2); }
+.pv-dir-dist { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ section tabs (icon over label; scroll when narrow) */
+.pv-dir-tabs { display: flex; gap: 4px; margin: 0 -4px 12px; padding: 2px 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  touch-action: pan-x; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.pv-dir-tabs::-webkit-scrollbar { display: none; }
+.pv-dir-tabs.more-r { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); }
+.pv-dir-tabs.more-l { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px); mask-image: linear-gradient(90deg, transparent, #000 26px); }
+.pv-dir-tabs.more-l.more-r { -webkit-mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(90deg, transparent, #000 26px, #000 calc(100% - 26px), transparent); }
+.pv-dir-tab { flex: 1 0 auto; min-width: 56px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  padding: 5px 6px 4px; border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: 11.5px; font-weight: 550; letter-spacing: -.005em; white-space: nowrap;
+  transition: background .18s var(--ease), color .18s; }
+.pv-dir-tab .pv-icon { color: var(--faint); transition: color .18s; }
+.pv-dir-tab:active { background: var(--elev-2); }
+.pv-dir-tab.active { background: var(--accent-soft); color: var(--text); }
+.pv-dir-tab.active .pv-icon { color: var(--accent-hi); }
+
+/* ------------------------------------------------------------------ empty state (fewer than two characters) */
+.pv-dir-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; padding: 14px 12px 16px; margin: 2px 0 12px;
+  border: 1px dashed var(--line-2); border-radius: 18px; background: rgba(255, 255, 255, .025); }
+.pv-dir-empty-art { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-hi); }
+.pv-dir-empty-title { font-size: 16px; font-weight: 650; }
+.pv-dir-empty p { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); max-width: 34em; }
+.pv-dir-empty .pv-btn { margin-top: 4px; min-height: 46px; padding-left: 18px; padding-right: 20px; }
+
+/* ------------------------------------------------------------------ section host and placeholder card */
+.pv-dir-section.pv-enter { animation: pvEnter .24s var(--ease-out); }
+.pv-dir-stub { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 16px; background: var(--elev); border: 1px solid var(--line); }
+.pv-dir-stub-icon { flex: none; width: 46px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--accent-hi); }
+.pv-dir-stub-text { flex: 1; min-width: 0; }
+.pv-dir-badge { display: inline-block; font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-2);
+  background: rgba(79, 209, 197, .12); border-radius: 99px; padding: 2px 8px; margin-bottom: 6px; }
+.pv-dir-stub-title { font-size: 15.5px; font-weight: 650; margin-bottom: 3px; }
+.pv-dir-stub p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.pv-dir-stub ul { margin: 4px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--text); }
+
+/* tablets: one step larger, targets >= 44 px already */
+html.pv-tablet .pv-dir-who { min-height: 58px; }
+html.pv-tablet .pv-dir-name { font-size: 16px; }
+html.pv-tablet .pv-dir-tab { min-height: 56px; font-size: 12.5px; }
+html.pv-tablet .pv-menu-tile { min-height: 62px; font-size: 12.5px; }

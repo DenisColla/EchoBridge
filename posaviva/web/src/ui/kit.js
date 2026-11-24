@@ -418,10 +418,11 @@ export function promptDialog(label, value = '', opts = {}) {
 /**
  * Context menu at a point of the 3D view (long press on a character, an object,
  * an empty spot...). items like sheetMenu (+ keepOpen: the menu stays open after
- * the click; checkable: the check mark follows the item's .checked class, data-id = id).
+ * the click; checkable: the check mark follows the item's .checked class, data-id = id;
+ * {row: [items], label}: a row of compact tiles under a small caption).
  * opts: {x, y (screen px of the finger), title, subtitle, body: Node|Node[] shown above
  * the items (e.g. a slider), width, side (beside the finger when it fits), prefer ('left' |
- * 'right': which side when beside), onClose}.
+ * 'right': which side when beside), columns (items in a grid of n columns), onClose}.
  * Placement: below the finger, else above it, else beside it (never over the point
  * touched). Returns the modal api ({el, card, body, close, result}).
  *
@@ -439,6 +440,24 @@ export function stageMenu(items, opts = {}) {
     if (!it) continue;
     if (it.separator) { list.appendChild(h('div', { class: 'pv-menu-sep' })); continue; }
     if (it.header) { list.appendChild(h('div', { class: 'pv-menu-header' }, it.header)); continue; }
+    // a row of compact tiles (icon over a short label), optionally under a small caption:
+    // {row: [{id, label, icon, hint, disabled, keepOpen, onClick}], label} — e.g. the "Regia" row
+    // of the character menu (app.posing.addCharacterMenuItems)
+    if (it.row) {
+      const subs = it.row.filter(Boolean);
+      if (!subs.length) continue;
+      if (it.label) list.appendChild(h('div', { class: 'pv-menu-header pv-menu-row-head' }, it.label));
+      const row = h('div', { class: 'pv-menu-row', role: 'group', 'aria-label': it.label || null });
+      for (const s of subs) {
+        const b = h('button', { type: 'button', role: 'menuitem', class: 'pv-menu-tile', disabled: s.disabled, title: s.hint || s.label, 'aria-label': s.label },
+          s.icon ? icon(s.icon, 20) : null, h('span', { class: 'pv-menu-tile-label' }, s.label));
+        if (s.id != null) b.dataset.id = s.id;
+        b.addEventListener('click', () => { haptic('tick'); if (!s.keepOpen) m.close(s.id ?? s.label); setTimeout(() => s.onClick?.(), 0); });
+        row.appendChild(b);
+      }
+      list.appendChild(row);
+      continue;
+    }
     // (checkable items keep their check mark, shown while .checked: menus can update it live)
     const check = it.checked || it.checkable ? icon('check', 18) : null;
     if (check) check.classList.add('pv-menu-check');
@@ -450,6 +469,9 @@ export function stageMenu(items, opts = {}) {
     b.addEventListener('click', () => { haptic('tick'); if (!it.keepOpen) m.close(it.id ?? it.label); setTimeout(() => it.onClick?.(), 0); });
     list.appendChild(b);
   }
+  // opts.columns: the items in a grid (separators, headers and rows of tiles span it) — a long
+  // menu on a short, wide screen (a phone in landscape) fits without scrolling
+  if (opts.columns > 1) { list.classList.add('cols'); list.style.setProperty('--cols', String(opts.columns)); }
   const body = [opts.body || null, list.children.length ? list : null];
   let aside = false;
   m = modal({
