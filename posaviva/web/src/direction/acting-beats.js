@@ -370,7 +370,10 @@ def({
     }
     // Marcata: the other hand on the partner's near shoulder (a real contact on the body)
     const free = cup ? other(cup) : null;
-    if (vi === 2 && free && !busy['hand.' + free]) {
+    // (only where it rests naturally: not above the whisperer's own shoulder — a child to an adult)
+    const shB = boneWorld(B, `shoulder01.${choice.side}`, new THREE.Vector3());
+    const shA = boneWorld(ch, `shoulder01.${free || 'L'}`, new THREE.Vector3());
+    if (vi === 2 && free && !busy['hand.' + free] && shB.y < shA.y + 0.12 * s) {
       fresh(B);
       const near = choice.side;
       const sh = boneWorld(B, `shoulder01.${near}`, new THREE.Vector3());
@@ -500,7 +503,22 @@ def({
     const order = edges.map((e) => ({ e, score: -e.out.dot(away) })).sort((p, q) => q.score - p.score).map((x) => x.e);
     // a free spot along an edge (sliding along it when its middle is taken: a chair, a person);
     // the table itself is no obstacle (leaning on it is the point), its edge stays in front
-    const spotAt = (who, e, gap, others) => {
+    // what stands on the top (a monitor, a lamp, the desk's own screen) must not be where the
+    // leaning head goes: a short ray at head height over the edge, inward
+    const tall = [table.prop, ...(app.props?.props || []).filter((q) => q !== table.prop && !q.hold && q.root.visible && Math.abs(q.worldBox(new THREE.Box3()).min.y - table.top.y) < 0.06)]
+      .flatMap((q) => q.meshes || []);
+    const clearRay = new THREE.Raycaster();
+    const headClear = (who, e, lat) => {
+      const sw = scaleOf(who);
+      for (const dl of [0, 0.12 * sw, -0.12 * sw]) {
+        const o = e.mid.clone().addScaledVector(e.lat, lat + dl).addScaledVector(e.out, 0.05 * sw);
+        o.y = table.top.y + 0.3 * sw;
+        clearRay.set(o, e.out.clone().negate()); clearRay.far = 0.4 * sw;
+        if (clearRay.intersectObjects(tall, false).length) return false;
+      }
+      return true;
+    };
+    const spotAt = (who, e, gap, others, lean = false) => {
       const half = Math.max(0, e.half - 0.16 * scaleOf(who));
       for (const k of [0, 0.5, -0.5, 1, -1]) {
         if (Math.abs(k) * half > e.half) continue;
@@ -509,12 +527,15 @@ def({
         if (!f.free || f.moved > 0.08) continue;
         const lat = (f.x - e.mid.x) * e.lat.x + (f.z - e.mid.z) * e.lat.z;
         if (Math.abs(lat) > half + 0.02) continue;
+        if (lean && !headClear(who, e, lat)) continue;
         return { pos: new THREE.Vector3(f.x, 0, f.z), lat };
       }
       return null;
     };
     let edgeA = null, spotA = null;
-    for (const e of order) { spotA = spotAt(ch, e, gapA, bStays ? [] : B ? [B] : []); if (spotA) { edgeA = e; break; } }
+    for (const e of order) { spotA = spotAt(ch, e, gapA, bStays ? [] : B ? [B] : [], true); if (spotA) { edgeA = e; break; } }
+    // (nothing clear to lean over: the free edge nearest to the first choice, as it is)
+    if (!edgeA) for (const e of order) { spotA = spotAt(ch, e, gapA, bStays ? [] : B ? [B] : []); if (spotA) { edgeA = e; break; } }
     if (!edgeA) dir.fail(`Non c’è spazio libero ${deskWord(table)}`);
     const yawA = Math.atan2(-edgeA.out.x, -edgeA.out.z);
     dir.placeAt(ch, spotA.pos, yawA, { check: false, label: 'recita', commit: false });

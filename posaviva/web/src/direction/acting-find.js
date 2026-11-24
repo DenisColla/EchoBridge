@@ -153,6 +153,8 @@ export function addDesk(app, a, b) {
   const mid = pb ? new THREE.Vector3((pa.x + pb.x) / 2, 0, (pa.z + pb.z) / 2) : pa.clone().addScaledVector(dir, 0.9);
   const p = M.add('scrivania', { near: null, select: false });
   if (!p) return null;
+  // a clear top to lean on (a monitor would be where the leaning head goes)
+  M.setParams?.(p, { pc: 'nessuno', clutter: 0.35 });
   const yaw = Math.atan2(dir.x, dir.z); // the desk's depth (local z) runs from a to b
   M.setYaw(p, yaw);
   p.root.updateWorldMatrix(true, true);
