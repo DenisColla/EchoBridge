@@ -49,6 +49,7 @@
 .pv-dir-dialogue-face.active { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .pv-dir-dialogue-role.b .pv-dir-dialogue-face.active { border-color: #4fd1c5; background: rgba(79, 209, 197, .14); }
 
+.pv-dir-dialogue .pv-seg-btn { min-height: 44px; }
 .pv-dir-dialogue-mouth .pv-seg-btn { font-weight: 650; font-size: 14px; }
 .pv-dir-dialogue-brows .pv-seg-btn { font-size: 12.5px; padding-left: 2px; padding-right: 2px; min-width: 0; }
 .pv-dir-dialogue-brows .pv-seg-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

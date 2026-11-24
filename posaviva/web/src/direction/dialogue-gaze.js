@@ -412,8 +412,13 @@ export class GazeLinks {
       if (!this._visible(ch)) continue;
       const T = this.target(l, _T);
       if (!T) continue;
-      const a = project(G.eyesWorld(ch, _a)), b = project(T);
-      if (!a || !b) continue;
+      // (project() returns a shared point: copy it)
+      const pa = project(G.eyesWorld(ch, _a));
+      if (!pa) continue;
+      const a = { x: pa.x, y: pa.y };
+      const pb = project(T);
+      if (!pb) continue;
+      const b = { x: pb.x, y: pb.y };
       const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
       if (L < 8) continue;
       const col = colorOf ? colorOf(ch) : 'rgba(255,255,255,.75)';

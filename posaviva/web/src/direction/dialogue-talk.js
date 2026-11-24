@@ -21,6 +21,7 @@ const D = Math.PI / 180;
 /** faces offered for who speaks (face presets) and the posture each one brings (degrees) */
 export const SPEAK_FACES = [
   { id: 'neutral', label: 'Neutro', post: {} },
+  { id: 'attentive', label: 'Attento', post: {} },
   { id: 'irony', label: 'Ironia', post: { tiltTo: 5, nod: -2 } },
   { id: 'suspicion', label: 'Sospetto', post: { nod: 6, lean: -2 } },
   { id: 'relief', label: 'Sollievo', post: { nod: -4, shrug: -7 } },
@@ -257,8 +258,12 @@ export class Talk {
     // the face the old speaker had stays its own while it listens
     const lf = { id: this.app.face?.state(a)?.preset || 'neutral' };
     this.state = { ...st, s: b.id, l: a.id, r: keepNod ? 'nod' : 'listen', lf };
-    // the old speaker's gesture arm goes back first (its restyle drops the entry)
-    this._speakerFace(b, null);
+    // the new speaker keeps its face, unless it was only the attentive look of "Ascolta" over
+    // a neutral one: then its own face comes back
+    const bf = this.app.face?.state(b)?.preset;
+    const own = bf === 'attentive' && st.lf?.id && REACTION_BY_ID.get(st.r)?.face == null ? st.lf.id : null;
+    // (the old speaker's gesture arm goes back in its restyle: the entry is dropped)
+    this._speakerFace(b, own);
     this._listenerFace(a);
     this._links(b, a);
     this.gaze.flush([a, b], { force: true });
