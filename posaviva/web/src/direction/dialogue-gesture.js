@@ -155,14 +155,16 @@ function chinPoint(ch, out, nOut) {
   return out;
 }
 
-/** ray straight down onto what is under the hand: a table top lifts it (characters ignored) */
+const _rc = new THREE.Raycaster();
+/** ray straight down onto the objects under the hand: a table top lifts it (people, held objects ignored) */
 function liftAbove(app, ch, P) {
-  const contacts = app.posing?.contacts;
-  if (!contacts?.hitSurface) return;
-  const ray = new THREE.Ray(new THREE.Vector3(P.x, P.y + 0.45, P.z), new THREE.Vector3(0, -1, 0));
+  const roots = (app.props?.props || []).filter((p) => p.root && !p.hold && p.root.visible).map((p) => p.root);
+  if (!roots.length) return;
+  _rc.ray.set(_t.set(P.x, P.y + 0.45, P.z), _u.set(0, -1, 0));
+  _rc.near = 0; _rc.far = 0.9;
   let hit = null;
-  try { hit = contacts.hitSurface(ray, { self: ch, far: 0.9, floor: false }); } catch { hit = null; }
-  if (!hit || hit.owner?.character) return;
+  try { hit = _rc.intersectObjects(roots, true).find((h) => h.object.visible !== false); } catch { hit = null; }
+  if (!hit) return;
   const top = hit.point.y + 0.075;
   if (top > P.y) P.y = top;
 }

@@ -157,11 +157,24 @@ export class Talk {
     if (!side || this.app.posing.pins(ch).some((p) => p.effector === 'hand.' + side)) side = gestureSide(this.app, ch, want.toward);
     if (!side) { if (a) this.arms.delete(ch.id); return; }
     if (a && a.side !== side) { this.arms.delete(ch.id); }
-    const entry = this.arms.get(ch.id) || { side, kind: want.kind, before: readArm(ch, side), after: null, aim: null };
-    entry.kind = want.kind;
+    const entry = this.arms.get(ch.id) || { side, kind: null, n: 0, before: readArm(ch, side), after: null, aim: null, rel: null };
     this.arms.set(ch.id, entry);
-    solveGesture(this.app, ch, side, want.kind, want.toward, { count: want.count });
-    entry.after = readArm(ch, side);
+    // where the other one is, seen from this chest: when it barely changed (a re-aim, a small
+    // step) the solved arm is reused as it is (it is relative to the shoulder): no IK
+    // (a hand on the chin follows the head instead)
+    const rel = want.kind === 'chin' ? relTo(ch, G.eyesWorld(ch, new THREE.Vector3())) : want.toward ? relTo(ch, G.chestWorld(want.toward, new THREE.Vector3())) : null;
+    const same = entry.after && entry.kind === want.kind && entry.n === (want.count || 0) && entry.rel && rel
+      && entry.rel.angleTo(rel) < 3 * D && Math.abs(entry.rel.length() - rel.length()) < 0.04;
+    if (same) {
+      writeArm(ch, side, entry.after);
+      this.app.posing.rig.refreshAll(ch);
+      ch.applyPose();
+    } else {
+      solveGesture(this.app, ch, side, want.kind, want.toward, { count: want.count });
+      entry.after = readArm(ch, side);
+      entry.kind = want.kind; entry.n = want.count || 0;
+      entry.rel = rel;
+    }
     entry.aim = want.toward ? G.chestWorld(want.toward, entry.aim || new THREE.Vector3()) : null;
   }
 
@@ -329,6 +342,14 @@ export class Talk {
       });
     }
   }
+}
+
+const _m4 = new THREE.Matrix4();
+/** a world point in ch's chest frame (local coordinates) */
+function relTo(ch, P) {
+  const i = ch.model.boneIndex.get('spine01');
+  G.fresh(ch);
+  return P.applyMatrix4(_m4.copy(ch.bones[i].matrixWorld).invert());
 }
 
 /** only the known talk fields, validated */
