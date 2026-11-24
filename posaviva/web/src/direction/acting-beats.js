@@ -203,7 +203,9 @@ def({
       const S = situation(dir, ch);
       const hand = freeHand(busy, 'L');
       const d = blendDef(NEUTRAL, DOOR, t);
-      play(c, ch, d, { armsFree: hand ? ['L'] : [], mirror: hand === 'R' });
+      // kneeling or crouching (after a hug, a consolation…): gets up to hesitate; on a seat stays seated
+      const up = S === 'seat' && !dir.isSeated(ch);
+      play(c, ch, d, { armsFree: hand ? ['L'] : [], mirror: hand === 'R', stand: up });
       if (hand && S !== 'lie') {
         fresh(ch);
         const f = rootForward(ch), L = leftOf(f);
@@ -882,6 +884,10 @@ export function playBeat(app, dir, records, { id, actor, partner = null, vi = 1,
     if (isCurrent(r, c)) { restoreSnapshot(app, c, r.base); bases.set(c, r.base); records.delete(c.id); }
     else bases.set(c, snapshotOf(c));
   }
+  // a beat replaces a gesture between people (a hug, a handshake…): the actor lets go of everyone
+  // it touches or is touched by before it acts (Gesti relaxes the arms; the take thumbnails do the
+  // same inside their preview, which is put back afterwards)
+  if (dir.gestures?.letGo) dir.gestures.letGo(actor);
   const res = beat.run(ctx) || {};
   for (const c of mod) {
     records.set(c.id, { beat: id, v: vi, role: c === actor ? 'actor' : 'partner', with: c === actor ? partner?.id || null : actor.id, base: bases.get(c) || snapshotOf(c), sig: sigOf(c) });

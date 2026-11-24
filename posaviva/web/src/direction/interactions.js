@@ -275,6 +275,9 @@ export function install(app, dir) {
     get last() { return G.last; },
     nextFor: (a, b) => G.nextFor(a, b),
     linked: (a, b) => G.linked(a, b),
+    /** ch lets go of everyone it touches or is touched by (contacts released both ways, the arms
+     *  that held a person relax); sync, inside the caller's step; returns how many were released */
+    letGo: (ch) => { const n = G.letGo(ch); if (n && !dir.previewing) panel?.refresh(); return n; },
     menu: gestureMenu,
     stats,
     debug: G.debug,

@@ -939,8 +939,29 @@ export function createGestures(app, dir) {
     return run(g, na, nb, opts);
   }
 
+  /**
+   * ch lets go of everyone (another section's beat replaces the gesture): every contact between ch
+   * and another person is released, both ways; the hands that held a person relax (their arm
+   * too, unless it holds an object). Inside the caller's step. Returns the number released.
+   */
+  function letGo(ch) {
+    let n = 0;
+    for (const other of app.characters) {
+      if (other === ch) continue;
+      for (const [c, eff] of releaseBetween(ch, other)) {
+        n++;
+        if (!eff.startsWith('hand')) continue;
+        const sd = eff.slice(-1);
+        if (holds(c, sd)) applyHandPreset(c, 'relaxed', sd, 1); else relaxArm(c, sd);
+        c.applyPose();
+      }
+    }
+    if (n && !dir.previewing && last && (last.a === ch || last.b === ch)) last = null;
+    return n;
+  }
+
   return {
-    run, swap, sciogli, debug,
+    run, swap, sciogli, letGo, debug,
     get last() { return last; },
     set last(v) { last = v; },
     /** follow-up offered for the pair (a, b) now: 'stringi' | 'consegna' | null */
