@@ -12,6 +12,10 @@
 .pv-root.pv-tablet .pv-tool { min-height: 66px; font-size: 12.5px; gap: 5px; letter-spacing: 0; }
 .pv-root.pv-tablet .pv-tool-pill { width: 60px; height: 34px; border-radius: 17px; }
 .pv-root.pv-tablet .pv-tool .pv-icon { width: 24px; height: 24px; }
+/* seven groups (Regia): a little denser, so the five Scena tools still list under their group
+   in a 1280 x 800 landscape rail (without room they fall back to the header chips) */
+.pv-root.pv-tablet .pv-toolbar.many .pv-tool { min-height: 60px; padding: 5px 0; gap: 4px; }
+.pv-root.pv-tablet .pv-toolbar.many .pv-tool-pill { height: 32px; }
 /* sub-tools of the active group, listed under it (replace the header chips) */
 .pv-rail-subs { display: flex; flex-direction: column; gap: 2px; margin: -2px 0 6px; padding: 4px; border-radius: 16px;
   background: rgba(255, 255, 255, .035); border: 1px solid var(--line); }
