@@ -72,7 +72,7 @@ export function registerCameraTool(app, shell, cam) {
           const slot = h('button', { type: 'button', class: 'pv-sc-view' + (v ? ' filled' : '') });
           if (v) {
             if (v.thumb) slot.appendChild(h('img', { src: v.thumb, alt: '' }));
-            slot.appendChild(h('span', { class: 'pv-sc-view-label' }, `${i + 1} · ${Math.round(v.f)} mm`));
+            slot.appendChild(h('span', { class: 'pv-sc-view-label' }, `${i + 1} · ${v.name || Math.round(v.f) + ' mm'}`));
             const del = h('span', { class: 'pv-sc-view-del', title: 'Elimina', role: 'button' }, svgIcon('<path d="M6 6l12 12M18 6 6 18"/>', 14));
             del.addEventListener('click', (e) => { e.stopPropagation(); cam.deleteView(i); });
             slot.appendChild(del);

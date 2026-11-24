@@ -1,0 +1,22 @@
+/* Regia › Posti (direction/blocking.js, blocking-map.js). Touch targets >= 44 px. */
+.pv-dir-blocking { display: flex; flex-direction: column; gap: 10px; }
+.pv-dir-blocking-mapwrap { position: relative; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #15171c; }
+.pv-dir-blocking-canvas { display: block; width: 100%; height: clamp(200px, min(92vw, 36vh), 440px); touch-action: none; cursor: grab; }
+.pv-dir-blocking-fab { position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: rgba(21, 23, 28, .82);
+  color: var(--text); display: flex; align-items: center; justify-content: center; }
+.pv-dir-blocking-fab:active { background: var(--elev-2); }
+.pv-dir-blocking .pv-seg-btn { min-height: 44px; font-size: 13px; }
+.pv-dir-blocking-hint { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.pv-dir-blocking-head { font-size: 12px; font-weight: 650; letter-spacing: .03em; color: var(--muted); }
+.pv-dir-blocking-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pv-dir-blocking-chip { min-height: 44px; min-width: 64px; display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 6px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--elev); color: var(--text); font-size: 13px; }
+.pv-dir-blocking-chip b { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: #ffb547; color: #1b1406; font-weight: 750; }
+.pv-dir-blocking-chip span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-dir-blocking-chip:active { background: var(--elev-2); }
+.pv-dir-blocking-empty { font-size: 12.5px; color: var(--faint); padding: 2px 0; }
+.pv-dir-blocking-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pv-dir-blocking-actions .pv-btn { min-height: 44px; flex: 1 1 150px; }
+/* a phone in landscape: the side panel is short, the map a little lower */
+@media (max-height: 500px) { .pv-dir-blocking-canvas { height: clamp(180px, 62vh, 300px); } }
+html.pv-tablet .pv-dir-blocking-canvas { height: clamp(260px, 52vh, 480px); }

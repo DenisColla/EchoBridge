@@ -524,11 +524,39 @@ export class CameraRig extends THREE.EventDispatcher {
     return { p: [r4(p.x), r4(p.y), r4(p.z)], t: [r4(t.x), r4(t.y), r4(t.z)], f: r4(this.focal), r: r4(this.roll) };
   }
 
-  saveView(slot) {
+  /** opts.name (additive): a name shown with the view (e.g. "Campo Anna" from Regia › Inquadrature) */
+  saveView(slot, { name = null } = {}) {
     if (slot < 0 || slot >= MAX_VIEWS) return;
     this.views[slot] = { ...this.currentView(), thumb: this._captureThumb() };
+    if (name) this.views[slot].name = String(name).slice(0, 40);
     this.dispatchEvent({ type: 'views' });
     this.app.commit('vista salvata');
+  }
+
+  // ---------------------------------------------------------------- additive API (Regia)
+  /** Index of the first empty saved-view slot, or -1 when all are taken. */
+  firstFreeView() { return this.views.findIndex((v) => !v); }
+
+  /**
+   * Animates from view `from` ({p, t, f, r}) to the CURRENT pose, recording nothing: the
+   * caller has already set the final pose and committed it as one step (Regia shots: the
+   * step holds the final framing, the move is only shown).
+   */
+  animateFrom(from, { duration = 560 } = {}) {
+    if (!from || !Array.isArray(from.p) || !Array.isArray(from.t)) return;
+    const to = this.currentView();
+    if (JSON.stringify([to.p, to.t, to.f, to.r]) === JSON.stringify([from.p, from.t, from.f, from.r])) return;
+    const crev = this.crev;
+    this.applyView(from, { animate: false });
+    this.crev = crev;
+    this.applyView(to, { animate: true, duration });
+  }
+
+  /** True when the current camera matches view v (positions within 1 mm, focal within 0.1 mm). */
+  isAtView(v) {
+    if (!v || !Array.isArray(v.p) || !Array.isArray(v.t)) return false;
+    const c = this.currentView(), near = (a, b, e) => a.every((x, i) => Math.abs(x - b[i]) <= e);
+    return near(c.p, v.p, 1e-3) && near(c.t, v.t, 1e-3) && Math.abs(c.f - (v.f ?? c.f)) < 0.1;
   }
 
   deleteView(slot) {
