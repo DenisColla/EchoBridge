@@ -165,6 +165,9 @@ export function createGestures(app, dir) {
         const walk = Math.hypot(s.position.x - start.x, s.position.z - start.z);
         const score = walk + off * 4 + Math.abs(deg) * 0.004;
         if (!best || score < best.score) best = { pos: s.position.clone(), dir: d, deg, score };
+        // the angles come in order of preference: the first free spot is good enough (each
+        // test reads every object of the scene)
+        if (off < 0.01) break;
       }
     } finally { for (const c of hide) c.root.visible = true; }
     return best;
@@ -593,7 +596,7 @@ export function createGestures(app, dir) {
     } finally {
       for (const [p, e] of placed) C().suspend(p, e, false);
     }
-    C().changed(a); C().changed(b);
+    // (clearHeads below solves every contact of the two once at its end)
     clearHeads(a, b);
     trace('hug heads', () => ({ d: r3(dir.distance(a, b)), heads: r3(dir.headWorld(a).distanceTo(dir.headWorld(b))), ha: r3(coreGap(a, b, { partA: 'head', partB: 'trunk' }).gap), hb: r3(coreGap(b, a, { partA: 'head', partB: 'trunk' }).gap) }));
     // eyes past the other's shoulder (on one's own left), soft happy faces
