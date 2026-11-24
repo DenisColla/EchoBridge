@@ -71,7 +71,7 @@ kinds: `skin eye lashes teeth tongue cloth hair prop ground`. Never create raw m
 
 ## UI (`ui/kit.js`, `ui/shell.js`)
 `shell.registerTool({id, label, icon, group, order, title?, build(container, app) -> {onShow?, onHide?}})`.
-Groups (toolbar buttons): `people` Personaggi, `pose` Posa, `look` Aspetto, `scene` Scena, `camera` Camera, `style` Stile — a group with several tools shows sub-tabs.
+Groups (toolbar buttons): `people` Personaggi, `pose` Posa, `direction` Regia, `look` Aspetto, `scene` Scena, `camera` Camera, `style` Stile — a group with several tools shows sub-tabs. With seven groups or more the toolbar gets `.many` (smaller type and pill on phones; the rail of a phone in landscape shares its height, no scrolling at 412 px).
 `shell.openTool(id)`, `shell.closePanel()`, `shell.activeToolId`, `shell.hint(text, ms)`, `shell.overlay` (absolutely positioned layer above the canvas for 2D overlays/HUDs), `shell.topLeft` / `shell.topRight` (top bar slots).
 Kit: `h, section, row, slider, toggle, segmented, button, swatches, cardGrid, chips, toast, haptic, icon` (see kit.js for options). Italian labels. Touch first: min 40px targets.
 
@@ -539,3 +539,43 @@ Interaction ideas for a touch-first comic set: touch a limb and drag it, send a 
 - `app.serialize().scene.scene.practicals = {v: 1, mode, solo}`; lights `state.level`, `state.tint`.
 - Not in the scene (device preferences): `posaviva.pose.prefs` (`direct`, `keepContacts`), `posaviva.ui.sheet`, `posaviva.ui.side`, `posaviva.ui.cleanTip`, `posaviva.focus.orbitTip`.
 - Guide topics: `tocco-diretto`, `menu-mano`, `contatti`, `sposta-premendo`, `azioni-oggetti`, `luci-scena`, `luce-ambientale`, `vista-pulita`, `pannello`, `scorciatoie` (io/guideData.js); spots `clean`, `fabs` (io/guide.js). `tools/collect.js` opens the stage menus for the label audit.
+
+## Phase B — Regia (direction between characters)
+Directing two or more people for a comic panel: who looks at whom, who speaks, shots that keep the 180° rule, gestures with real contacts, acting beats, marks on a floor plan. Toolbar group **Regia** (`id 'direction'`, icon `clapper`, after Posa), one tool `'direction'`. Module `web/src/direction/` (MODULES after `projects`, before `voice`):
+
+| file | owner | contents |
+|------|-------|----------|
+| `index.js` | core | `app.direction` (the contract is its JSDoc header), tool registration, pair, state, undo helpers, menu row, voice registry, pair marks on the floor |
+| `helpers.js` | core | body geometry, natural turn (`turnTowardPoint`), `placeAt`, `turnBody`, `freeSpot`, `groundAt` |
+| `panel.js`, `voice.js`, `direction.css` | core | Regia panel (pair bar, tabs, empty state, `placeholder`), voice matching helpers (`norm`, `findPeople`) |
+| `dialogue.js` | Dialogo | D11 Collega sguardi, D13 Scambia battuta (speaking / listening faces, visemes, dialogue expressions); tiles Parla con…, Guarda… |
+| `shots.js` | Inquadrature | D12 Campo / Controcampo, 180° rule (`dir.axis`), the line on the stage |
+| `interactions.js` | Gesti | D14 gestures between two people with real contacts (`app.posing.pinTo` on the other body); tile Gesto verso… |
+| `acting.js` | Recitazione | D15 acting beats with Tre varianti (`solo`); tile Recita… |
+| `blocking.js` | Posti | D16 top-down blocking map, marks (`solo`) |
+
+Each section file exports `install(app, dir)` and calls `dir.registerSection({id, label, icon, order, solo?, build(el, ctx), menu?})`; it owns its scene state (`dir.registerState(<id>, …)`), its voice commands (`dir.registerVoice`), its tiles in the character menu and its own CSS (`direction/<id>.css`, prefix `.pv-dir-<id>-`). A CONTRACT comment at the top of each file lists what it owns; shared needs go to the core files, never into another section's file.
+
+### Panel
+- Pair bar **Chi ⇄ Con chi** (A violet, B teal, distance under the swap button): tap A = *Chi?* chooser, tap B = *Con chi?* chooser, ⇄ swaps (B becomes the selected character). While the panel is open the pair is marked on the floor (rings + dashed line on the pose overlay canvas: never exported, hidden in Vista pulita).
+- Section tabs (icon over label, horizontal scroll with faded edges when narrow); the last one is remembered (`posaviva.direction.section`, device preference). Sections are built on first show; `onShow` / `onHide` / `onPair(a, b)` follow the panel.
+- Fewer than two visible characters: an empty state (*Serve un altro personaggio* / *Nessun personaggio in scena*, button **Aggiungi personaggio** = Personaggi › Aggiungi) and only the `solo` sections (Recitazione, Posti).
+
+### app.direction (summary; full signatures in direction/index.js)
+- Pair: `pair() -> [a, b]` (a = selected or first visible, b = remembered partner or nearest), `setPair(a, b)` (selects a; remembers both ways; saved with the scene), `onPairChange(fn(a, b)) -> off`, `choosePartner(anchor, {x, y, title = 'Con chi?', subtitle, remember, exclude, ask = 'auto'})` (one other person: resolved at once; nobody: toast with **Aggiungi**), `chooseCharacter({…})`, `people()`, `byId(id)`, `addCharacter()`.
+- Bodies (fresh matrices, any body / scale, seated or standing): `eyesWorld`, `headWorld`, `chestWorld`, `pelvisWorld`, `forward(ch, {part: 'body'|'chest'|'head'|'root', flat})`, `distance(a, b)` (hips, horizontal), `axis(a, b)` → `{a, b, mid, groundA, groundB, dir, normal, length, side(p), cameraSide}`, `isStanding`, `isSeated` (seat mark of the pose library), `groundAt(x, z)`, `freeSpot(ch, p)`, `yawBetween`, `pitchOf`.
+- Staging (one undo step each, merged into an enclosing step): `turnToward(ch, target, {amount, body: 'eyes'|'head'|'chest'|'full', square, eyes, label})`, `faceEachOther(a, b, {body, amount})`, `placeAt(ch, p, yaw, {check})`, `turnBody(ch, angle)`.
+- Undo and errors: `step(label, fn)` (sync, `history.hold`), `batch(label, fn)`, `act(label, fn)` (a user action: one step, rolled back with an Italian toast when it throws `dir.fail(message)`; nested acts join the outer one).
+- `registerState(key, {save, load})`, `addOverlay(fn(g, project)) -> off`, `registerVoice({id, match, run, priority})`, `voiceMatch`, `voiceRun`, `openSection(id)`, `activeSection`, `sections()`, `ui.placeholder`, `ui.meters`.
+
+### Natural turn (turnToward)
+Measured, not guessed: the target's yaw is taken from the hips' facing and its pitch from the eyes; the head direction is driven to it by a few iterations on the anatomical controls (limits respected, signs calibrated once on the rig). The eyes lead and keep up to 14° (22 % of the turn); the head always turns enough for the eyes to stay within a comfortable 28° / 18°, whatever `amount`. Neck 60 % / head 40 % of the yaw (a joint at its limit passes the rest on), neck 45 % / head 55 % of the pitch, a slight head tilt toward the turned side (≤ 4°). `'chest'` adds the torso as an absolute share of big turns (10–35 %, abdomen 35 % / chest 65 %, so repeated turns never pile up). `'full'` first turns the whole standing body on the ground about the hips (feet follow the terrain, floor contacts travel, unreachable contacts are let go), leaving up to 20° to the torso and head (`square`: none). A seated / lying person never spins (`'full'` acts as `'chest'`). The eyes end on the target through `app.face.setLookAtPoint` (a fixed world point: links that follow a moving person belong to Dialogo).
+
+### Hooks into other modules
+- `app.posing.addCharacterMenuItems(fn, {group = 'Regia', order})` (pose/carry.js): items of a group become one row of tiles above **Elimina** in the long-press character menu; `app.posing.characterMenu(ch, x, y)` opens that menu. The menu is 292 px wide with a row and, on a short wide screen (phone in landscape), lays its items in two columns: nothing scrolls at 915 × 412.
+- `kit.stageMenu`: items `{row: [items], label}` (tiles: icon over a short label, ≥ 44 px, words never split) and `opts.columns`.
+- Voice (`voice/engine.js`): `app.objectActions.voiceMatch(text)` first, then `app.direction.voiceMatch(text)`, then the scene parser / cloud. A direction match becomes the plan `{actions: [{type: 'direction'}], direction}` and runs through `app.direction.voiceRun` as one step `'comando vocale'` (the panel's Annulla undoes it). These pseudo actions are not in `plan.js` / `schema.js`: the cloud plan schema is unchanged and never sees them. Matchers must be specific (two named people and a verb of the section; `ctx.findPeople(text)` resolves names, "la donna" / "lui"…). Sample in dialogue.js: "Anna guarda Marco".
+- Guide: `io/guideData.js` lists **Regia** in the toolbar steps when `app.direction` and the tool exist (`hasRegia`); Regia topics go in a chapter of their own, guarded the same way.
+
+### Serialization
+`app.serialize().scene.direction = {v: 1, partners: {chId: chId}, sections: {<key>: …}}`. It is applied on the app `loaded` event (after a load / undo / redo, once the characters exist); a scene without it resets every section (`load(undefined)`). Section states reference characters by `ch.id`. Device preference: `posaviva.direction.section`.

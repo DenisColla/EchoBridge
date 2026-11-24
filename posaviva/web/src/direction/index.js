@@ -77,7 +77,9 @@
  *   batch(label, fn) -> Promise        async (app.history.batch)
  *   act(label, fn, {toast = true}) -> Promise<result | false>   a user action: one step; if fn
  *                                      throws, the step is rolled back (no undo entry left) and
- *                                      a dir.fail() message is shown as a warning toast
+ *                                      a dir.fail() message is shown as a warning toast. An act
+ *                                      inside another (a voice command running your action) joins
+ *                                      the outer step; its errors go to the outer act
  *   fail(message)                      throws an error whose Italian message act() / voice show
  *   registerState(key, {save() -> json | undefined, load(json | undefined)})
  *       per-section scene state: app.serialize().scene.direction = {v: 1, partners: {id: id},
@@ -89,8 +91,10 @@
  * Stage and hooks
  *   addOverlay(fn(g, project)) -> off()  2D drawing over the view after each rendered frame
  *                                      (g: CanvasRenderingContext2D in client px; project(world
- *                                      Vector3) -> {x, y} | null). Never exported. Add it while
- *                                      your section is visible, remove it in onHide.
+ *                                      Vector3) -> {x, y} | null). Never exported, skipped in
+ *                                      Vista pulita. Add it while your section is visible, remove
+ *                                      it in onHide. (The Regia panel itself marks the pair on
+ *                                      the floor while it is open: A violet, B teal.)
  *   registerVoice({id, match(text, ctx), run(match, ctx), priority = 0}) -> off()
  *       offline voice commands (voice/engine.js: after the object actions, before the scene
  *       parser and the cloud). ctx = {app, dir, text, s (normalized), people, selected, pair,
@@ -134,18 +138,20 @@ export function create(app, shell) {
   let lastPair = [null, null];
   let pending; // scene JSON waiting for the characters (deserializeScene -> 'loaded')
   let gotScene = false;
-  let busy = false;
+  let acting = 0; // depth of act(): an act inside another one (a voice command running a section action) merges into it
 
   const people = () => app.characters.filter((c) => c.root.visible);
   const byId = (id) => (id ? app.characters.find((c) => c.id === id) || null : null);
   const isChar = (c) => !!c && app.characters.includes(c);
 
   // ------------------------------------------------------------------ pair
+  /** the other character nearest to a (placements: cheap enough for every frame of the pair marks) */
   function nearest(a, list) {
     let best = null, bd = Infinity;
+    const p = a.root.position;
     for (const c of list) {
       if (c === a) continue;
-      const d = G.distance(a, c);
+      const d = Math.hypot(c.root.position.x - p.x, c.root.position.z - p.z);
       if (d < bd) { bd = d; best = c; }
     }
     return best;
@@ -223,10 +229,14 @@ export function create(app, shell) {
   }
   const batch = (label, fn) => app.history.batch(label, fn);
   const fail = (message) => { throw new DirectionError(message); };
-  /** a user action: one step, rolled back (no trace) when it throws */
+  /** a user action: one step, rolled back (no trace) when it throws; nested acts join the outer one */
   async function act(label, fn, { toast: showToast = true, rethrow = false } = {}) {
-    if (busy) return false;
-    busy = true;
+    if (acting > 0) {
+      // inside another act (same step): errors go to the outer one, which rolls back and reports
+      const r = await app.history.batch(label, fn);
+      return r === undefined ? true : r;
+    }
+    acting++;
     const H = app.history, top0 = H.stack?.[H.index];
     try {
       const r = await app.history.batch(label, fn);
@@ -241,7 +251,7 @@ export function create(app, shell) {
       else { console.error('[direction]', label, e); if (showToast) toast('Azione non riuscita', { kind: 'error' }); }
       app.invalidate();
       return false;
-    } finally { busy = false; }
+    } finally { acting--; }
   }
 
   // ------------------------------------------------------------------ staging (one step each)
@@ -281,8 +291,12 @@ export function create(app, shell) {
   }
 
   // ------------------------------------------------------------------ overlay (pair marks + sections)
-  // drawn on the pose module's 2D overlay canvas (contact markers): never in exports
-  const deco = (g, project) => { for (const fn of overlays) { try { fn(g, project); } catch (e) { console.warn('[direction] overlay', e); } } };
+  // drawn on the pose module's 2D overlay canvas (contact markers): never in exports, nothing in
+  // Vista pulita
+  const deco = (g, project) => {
+    if (shell.cleanView) return;
+    for (const fn of overlays) { try { fn(g, project); } catch (e) { console.warn('[direction] overlay', e); } }
+  };
   function syncDeco() {
     const set = app.posing?.contacts?.decorators;
     if (!set) return;
@@ -296,29 +310,32 @@ export function create(app, shell) {
   }
   // the pair on the floor while the Regia panel is open: a ring under each (A violet, B teal)
   // and a dashed line between them
-  const _p = new THREE.Vector3();
+  const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _ca = { x: 0, y: 0 }, _cb = { x: 0, y: 0 };
   function drawPair(g, project) {
-    if (shell.cleanView) return;
     const [a, b] = pair();
     if (!a || !b) return;
-    const ring = (ch, color) => {
-      const P = G.pelvisWorld(ch, _p);
+    // ring under ch; its center (client px) in `c`; false when behind the camera
+    const ring = (ch, color, c) => {
+      // (after a render the bones' world matrices are current: no refresh per frame)
+      const P = _p.setFromMatrixPosition(ch.bones[0].matrixWorld);
       const y = ch.root.position.y + 0.005, r = 0.3 * (ch.root.scale.y || 1);
       g.beginPath();
       for (let j = 0; j <= 28; j++) {
         const t = (j / 28) * Math.PI * 2;
-        const o = project(new THREE.Vector3(P.x + Math.cos(t) * r, y, P.z + Math.sin(t) * r));
-        if (!o) return null;
+        const o = project(_q.set(P.x + Math.cos(t) * r, y, P.z + Math.sin(t) * r));
+        if (!o) return false;
         if (j) g.lineTo(o.x, o.y); else g.moveTo(o.x, o.y);
       }
       g.lineWidth = 2.5; g.strokeStyle = color; g.setLineDash([]); g.stroke();
-      return project(new THREE.Vector3(P.x, y, P.z));
+      const o = project(_q.set(P.x, y, P.z));
+      if (!o) return false;
+      c.x = o.x; c.y = o.y;
+      return true;
     };
     g.save();
-    const pa = ring(a, '#a89dff'), pa2 = pa && { x: pa.x, y: pa.y };
-    const pb = ring(b, '#4fd1c5');
-    if (pa2 && pb) {
-      g.beginPath(); g.moveTo(pa2.x, pa2.y); g.lineTo(pb.x, pb.y);
+    const okA = ring(a, '#a89dff', _ca), okB = ring(b, '#4fd1c5', _cb);
+    if (okA && okB) {
+      g.beginPath(); g.moveTo(_ca.x, _ca.y); g.lineTo(_cb.x, _cb.y);
       g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)'; g.setLineDash([6, 6]); g.stroke();
     }
     g.restore();
