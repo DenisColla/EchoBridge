@@ -1,6 +1,7 @@
 // "Walk-free" placement (app.posing.approach): a free spot on the ground near a point,
 // where a standing character fits without entering props, room walls or other people.
 import * as THREE from 'three';
+import { E, footprintOf, occupancy, extentAlong } from '../voice/spatial.js';
 
 const FOOT_R = 0.2; // footprint radius of a standing character (m, scaled)
 const _box = new THREE.Box3();
@@ -31,7 +32,19 @@ export function approachSpot(ctx, ch, P, { distance = null, exact = false, near 
     if (_box.isEmpty() || _box.max.y - _box.min.y < 0.06) continue;
     const area = (_box.max.x - _box.min.x) * (_box.max.z - _box.min.z);
     const around = P.x > _box.min.x && P.x < _box.max.x && P.z > _box.min.z && P.z < _box.max.z;
-    if (p.type?.id === 'stanza' || (around && area > 6)) { walls.push(...(p.meshes || [])); continue; }
+    if (p.type?.id === 'stanza') { walls.push(...(p.meshes || [])); continue; }
+    if (around && area > 6) {
+      // a large piece around the point (an L kitchen, a row of desks, a bar counter): its really
+      // occupied floor cells (rays from above), not its whole box and not as a room (rays from
+      // inside a solid cabinet see no wall, so a spot inside the counter looked free)
+      const fp = footprintOf(E('prop', p));
+      const y0 = _box.min.y, y1 = _box.max.y;
+      for (const c of occupancy(p, fp)) {
+        const ex = extentAlong(c, 1, 0), ez = extentAlong(c, 0, 1);
+        boxes.push(new THREE.Box3(new THREE.Vector3(c.cx - ex, y0, c.cz - ez), new THREE.Vector3(c.cx + ex, y1, c.cz + ez)));
+      }
+      continue;
+    }
     boxes.push(_box.clone());
   }
   for (const c of app.characters) {

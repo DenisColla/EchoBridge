@@ -451,6 +451,13 @@ export class ContactPins {
    */
   changed(src) {
     if (this.app.history?.restoring || !this.keep) return;
+    // a character being loaded (a scene, a project: its data object was just replaced, or it was
+    // created from a saved one) shows the pose saved with its contacts already solved: solving
+    // again would move the arms (contacts accepted a few cm off on clothes), so the event of the
+    // load is skipped
+    const seen = this._seenData || (this._seenData = new WeakMap());
+    if (seen.has(src) && seen.get(src) !== src.data) { seen.set(src, src.data); return; }
+    seen.set(src, src.data);
     if (this._depth > 0) { this._pending.add(src); return; }
     if (!this.list(src).length && !this._dependents(src).length) return;
     this._depth++;
@@ -467,6 +474,9 @@ export class ContactPins {
       }
     } finally { this._depth--; this._pending.clear(); }
   }
+
+  /** ch was just created from a saved scene: its first pose event is the load (see changed) */
+  loading(ch) { (this._seenData || (this._seenData = new WeakMap())).set(ch, null); }
 
   attach(ch) {
     if (this._listen.has(ch)) return;

@@ -162,6 +162,17 @@ export function edgesOf(t) {
     const mid = new THREE.Vector3(top.x, top.y, top.z).addScaledVector(dir, h);
     out.push({ out: dir.clone(), mid, half, lat: new THREE.Vector3(-dir.z, 0, dir.x) });
   }
+  // a round top: also the four places between its axes (the chairs of a round table usually
+  // stand on the axes, so the free places to lean on are in between)
+  const p = t.prop;
+  if (p && (p.params?.diameter || /rotond|tond/.test(p.type?.id || '')) && Math.abs(top.hx - top.hz) < 0.08) {
+    const R = Math.min(top.hx, top.hz);
+    for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const dir = ex.clone().multiplyScalar(a).addScaledVector(ez, b).normalize();
+      const mid = new THREE.Vector3(top.x, top.y, top.z).addScaledVector(dir, R);
+      out.push({ out: dir, mid, half: R * 0.45, lat: new THREE.Vector3(-dir.z, 0, dir.x) });
+    }
+  }
   return out;
 }
 

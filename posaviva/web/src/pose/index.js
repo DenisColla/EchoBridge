@@ -568,6 +568,8 @@ export function create(app, shell) {
   return {
     onCharacterAdded(ch, opts) {
       contacts.attach(ch);
+      // created from a saved scene (load, Progetti): keep the pose it was saved with
+      if (opts?.json && opts.id && ch.data?.pose?.pins?.length) contacts.loading(ch);
       // a copy (duplicate, character inserted from Progetti: json without its id) touches
       // nothing: its contacts belonged to the original's place
       if (opts?.json && !opts.id && ch.data?.pose?.pins) { delete ch.data.pose.pins; if (!Object.keys(ch.data.pose).length) delete ch.data.pose; }
