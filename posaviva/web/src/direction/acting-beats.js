@@ -490,7 +490,8 @@ def({
     };
     const bStays = !!B && SB !== 'stand' && nearTable(B);
     // A's edge: the one facing away from B (B on the other side), with room to stand
-    const away = B ? new THREE.Vector3(B.root.position.x - table.center.x, 0, B.root.position.z - table.center.z) : cameraPoint(app).sub(table.center).setY(0).negate();
+    // (alone, the one argued with is the viewer: A stands behind the desk, facing the camera)
+    const away = B ? new THREE.Vector3(B.root.position.x - table.center.x, 0, B.root.position.z - table.center.z) : cameraPoint(app).sub(table.center).setY(0);
     if (away.lengthSq() < 1e-6) away.set(0, 0, 1);
     away.normalize();
     const gapA = pick(vi, [0.3, 0.33, 0.36]) * s;

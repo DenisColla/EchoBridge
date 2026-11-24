@@ -105,12 +105,16 @@ export function restoreSnapshot(app, ch, snap) {
   app.invalidate();
 }
 
-/** Short signature of the pose + placement (3 decimals): tells whether a beat is still on. */
+/**
+ * Short signature of the pose + placement: tells whether a beat is still on. Coarse on purpose
+ * (about 1° and 1 cm): a save / load or a contact solved again must not count as an edit.
+ */
 export function sigOf(ch) {
   const p = ch.getPose();
-  let s = ch.root.position.toArray().map((x) => x.toFixed(3)).join(',') + '|' + ch.root.rotation.y.toFixed(3);
-  for (const k of Object.keys(p.bones).sort()) s += '|' + k + p.bones[k].map((x) => x.toFixed(3)).join(',');
-  s += '|' + p.root.map((x) => x.toFixed(3)).join(',');
+  const r2 = (x) => (Math.round(x * 100) / 100 || 0).toFixed(2);
+  let s = ch.root.position.toArray().map(r2).join(',') + '|' + r2(ch.root.rotation.y);
+  for (const k of Object.keys(p.bones).sort()) { const q = p.bones[k]; if (Math.abs(q[3]) > 0.99995) continue; s += '|' + k + q.map(r2).join(','); }
+  s += '|' + p.root.map(r2).join(',');
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return (h >>> 0).toString(36);

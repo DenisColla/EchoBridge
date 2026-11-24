@@ -340,10 +340,11 @@ export function install(app, dir) {
     ['wall', /(^|\s)(si appoggia|appoggiati|appoggiato|appoggiata|appoggiarsi|addossat\w*) (al|alla|contro il|contro la|sul) (muro|parete)/],
     ['relief', /(^|\s)(sollievo|sollevat[oaie]|sospiro|sospira|sospirare)(\s|$)/],
   ];
-  const TAKE_RE = [[0, /(^|\s)(accennat[oa]|appena|leggermente|leggero|leggera|sottile)(\s|$)/], [2, /(^|\s)(marcat[oa]|esagerat[oa]|enfatic[oa]|forte|teatrale)(\s|$)/], [1, /(^|\s)(visibile|normale|chiar[oa])(\s|$)/]];
-  const MORE_RE = /(^|\s)(piu|ancora piu) (marcat[oa]|forte|esagerat[oa]|enfatic[oa]|teatrale|intens[oa])(\s|$)|(^|\s)esagera(\s|$)|(^|\s)rincara(\s|$)/;
-  const LESS_RE = /(^|\s)(piu (accennat[oa]|legger[oa]|sottile|discret[oa]|contenut[oa]|naturale)|meno (marcat[oa]|esagerat[oa]|enfatic[oa]|teatrale|forte))(\s|$)/;
-  const OTHER_RE = /(^|\s)(un altra|un'altra|altra|cambia) variante(\s|$)/;
+  const TAKE_RE = [[0, /(^|\s)(accennat[oa]|appena accennat[oa]|sottile)(\s|$)/], [2, /(^|\s)(marcat[oa]|esagerat[oa]|enfatic[oa]|teatrale)(\s|$)/], [1, /(^|\s)(visibile)(\s|$)/]];
+  // (no "più forte" / "più leggero": those are light and colour commands)
+  const MORE_RE = /(^|\s)(piu|ancora piu) (marcat[oa]|esagerat[oa]|enfatic[oa]|teatrale|espressiv[oa])(\s|$)|^esagera( di piu)?$|^rincara( la dose)?$/;
+  const LESS_RE = /(^|\s)(piu (accennat[oa]|sottile|discret[oa]|contenut[oa])|meno (marcat[oa]|esagerat[oa]|enfatic[oa]|teatrale|espressiv[oa]))(\s|$)/;
+  const OTHER_RE = /(^|\s)(un altra|un'altra|altra|cambia) (variante|versione)(\s|$)/;
   const HIM_RE = /(sussurr|bisbigli)\w*(gli|le)(\s|$)/;
 
   dir.registerVoice({
@@ -357,13 +358,28 @@ export function install(app, dir) {
       let beat = null;
       for (const [id, re] of BEAT_RE) if (re.test(s)) { beat = id; break; }
       if (beat === 'door' && !/porta|uscio|soglia|esita|esitano|esitare/.test(s)) beat = null;
-      if (beat === 'desk' && !/scrivania|tavolo|cattedra|bancone|banco|ufficio/.test(s) && named.length < 2 && !/discutono|litigano/.test(s)) beat = null;
+      // (an argument without a desk belongs to the other sections: gestures, dialogue)
+      if (beat === 'desk' && !/(scrivania|tavolo|cattedra|bancone|banco|ufficio)/.test(s)) beat = null;
+      // a change of take must not swallow a command about something else ("la luce più …")
+      if (!beat && delta !== null && s.split(' ').length > 6) return null;
       if (!beat && delta === null) return null;
       let take = null;
       for (const [vi, re] of TAKE_RE) if (re.test(s)) { take = vi; break; }
-      const actor = named[0] || ctx.selected || ctx.pair[0];
-      let partner = named[1] || null;
-      if (beat && !partner && named.length < 2) {
+      let actor = null, partner = null;
+      if (named.length >= 2) { actor = named[0]; partner = named[1]; }
+      else if (named.length === 1) {
+        // "sussurra a Marco", "si volta verso Marco": the one named after the preposition is the partner
+        const before = s.slice(0, s.indexOf(ctx.norm(named[0].name))).trim();
+        if (/(^|\s)(verso|a|ad|con|di|al|alla|allo|all')$/.test(before)) {
+          partner = named[0];
+          actor = [ctx.selected, ctx.pair[0], ctx.pair[1], ...people()].find((c) => c && c !== partner) || null;
+        } else actor = named[0];
+      } else actor = ctx.selected || ctx.pair[0];
+      const toCamera = /(^|\s)(camera|obiettivo|verso di me|verso me|lettore)(\s|$)/.test(s);
+      // "si volta verso la finestra": a thing, not a person (another section's business)
+      if (beat === 'turn' && /(^|\s)verso(\s|$)/.test(s) && !partner && !toCamera) return null;
+      if (toCamera) partner = null;
+      else if (beat && !partner) {
         // "sussurragli": the pair's other one; "discutono": the pair
         const [a, b] = ctx.pair;
         partner = actor === a ? b : actor === b ? a : null;
