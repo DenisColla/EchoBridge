@@ -217,7 +217,7 @@ def({
     // stand before the door on the handle side: the handle comes to the hand of that side
     const f = door.normal.clone().negate(); // facing the door
     const L = leftOf(f);
-    const grip = door.handle && !door.open ? door.handle.clone() : door.jambs[door.handleSide > 0 ? 1 : 0].clone();
+    const grip = door.handle && !door.open ? door.handle.clone() : door.jamb.clone();
     const toGrip = (grip.x - door.center.x) * L.x + (grip.z - door.center.z) * L.z;
     let side = toGrip >= 0 ? 'L' : 'R';
     if (busy['hand.' + side]) side = other(side);

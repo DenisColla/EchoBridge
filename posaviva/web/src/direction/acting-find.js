@@ -17,16 +17,16 @@ const visibleProps = (app) => (app.props?.props || []).filter((p) => p.root.visi
  * A door descriptor (world): {prop, kind: 'porta'|'stanza'|'muro', label, center (floor, middle of
  * the doorway), normal (horizontal unit toward the side the character stands on), along (unit
  * along the doorway, normal × up), width, height, handle (world point on that side) | null,
- * open (the leaf leaves the doorway free), jambs: [left, right] world points of the casing's
- * face at hand height (on the character's side), handleSide: +1 when the handle is toward
- * `along`, -1 the other way}.
+ * open (the leaf leaves the doorway free), jambs: [x-, x+] world points of the casing's face at
+ * hand height (on the character's side), jamb: the one to hold (the latch side of an open leaf,
+ * else the nearer one)}.
  */
 function doorOf(app, p, from) {
   const id = p.type?.id;
   p.root.updateWorldMatrix(true, false);
   const M = p.root.matrixWorld, s = p.scale || 1;
   // a doorway in a local frame (x along it, z through it, y up), with optional room-level transform
-  const make = (loc, { cx, w, h, zFace, handle, open, sides = [1, -1], label, kind }) => {
+  const make = (loc, { cx, w, h, zFace, handle, open, sides = [1, -1], label, kind, latch = 'near' }) => {
     // loc(x, y, z) -> world point; side: +1 = the local +z face
     const C = loc(cx, 0, 0), Cz = loc(cx, 0, 1);
     const nPlus = new THREE.Vector3(Cz.x - C.x, 0, Cz.z - C.z).normalize();
@@ -39,16 +39,13 @@ function doorOf(app, p, from) {
     const hy = Math.min(1.3, h * 0.6);
     const jamb = (sg) => loc(cx + sg * (w / 2 + 0.035), hy, side * zFace);
     const jambs = [jamb(-1), jamb(1)];
-    let H = null, handleSide = 1;
-    if (handle) {
-      H = handle(side);
-      if (H) handleSide = (H.x - C.x) * along.x + (H.z - C.z) * along.z >= 0 ? 1 : -1;
-    } else {
-      // no leaf: the "latch" side is the jamb nearer to where the character stands
-      handleSide = (from.x - C.x) * along.x + (from.z - C.z) * along.z >= 0 ? 1 : -1;
-    }
+    const H = handle ? handle(side) : null;
+    // the jamb to hold: an open leaf swings on the hinge side (x-), so the latch side (x+);
+    // a bare doorway: the jamb nearer to where the character stands
+    const near = (from.x - jambs[0].x) ** 2 + (from.z - jambs[0].z) ** 2 < (from.x - jambs[1].x) ** 2 + (from.z - jambs[1].z) ** 2 ? 0 : 1;
+    const theJamb = jambs[latch === 'x+' ? 1 : near];
     const center = new THREE.Vector3(C.x, C.y, C.z);
-    return { prop: p, kind, label, center, normal, along, xDir, width: w * s, height: h * s, handle: H, open: !!open, jambs, handleSide, side };
+    return { prop: p, kind, label, center, normal, along, xDir, width: w * s, height: h * s, handle: H, open: !!open, jambs, jamb: theJamb, side };
   };
   const local = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(M);
   if (id === 'porta') {
@@ -60,7 +57,7 @@ function doorOf(app, p, from) {
       return local(-W / 2 + 0.005 + x * c + z * sn, y, -x * sn + z * c);
     };
     const handle = open < 25 * Math.PI / 180 ? (side) => leaf(lw - 0.07, 1.02, side * (T / 2 + 0.05)) : null;
-    return make(local, { cx: 0, w: W, h: H, zFace: 0.06, handle, open: open >= 25 * Math.PI / 180, label: 'la porta', kind: 'porta' });
+    return make(local, { cx: 0, w: W, h: H, zFace: 0.06, handle, open: open >= 25 * Math.PI / 180, label: 'la porta', kind: 'porta', latch: 'x+' });
   }
   if (id === 'stanza') {
     const P = p.params, side = P.door;
