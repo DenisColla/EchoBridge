@@ -227,8 +227,10 @@ def({
     const want = new THREE.Vector3(grip.x, 0, grip.z).addScaledVector(door.normal, away).addScaledVector(L, lateral);
     // the hesitant body is turned a little from the door, away from the hand
     const yaw = Math.atan2(f.x, f.z) + (side === 'L' ? -1 : 1) * pick(vi, [4, 8, 12]) * D2R;
-    const placed = dir.placeAt(ch, want, yaw, { check: true, label: 'recita', commit: false });
-    if (!placed) dir.fail('Non c’è spazio davanti alla porta');
+    // (the door itself is no obstacle: its open leaf's box covers the space in front of it)
+    const spot = standSpot(app, ch, want.x, want.z, { ignore: [door.prop] });
+    if (!spot.free || spot.moved > 0.35 * s) dir.fail('Non c’è spazio davanti alla porta');
+    dir.placeAt(ch, new THREE.Vector3(spot.x, 0, spot.z), yaw, { check: false, label: 'recita', commit: false });
     const d = blendDef(NEUTRAL, DOOR, t, null, vi === 2 ? CHEST_HAND_R : null);
     const LM = landmarks(ch);
     const chestHand = vi === 2 && !busy['hand.' + other(side)];
@@ -705,8 +707,12 @@ def({
     const w = findWall(app, ch);
     if (!w) dir.fail('Nessun muro qui vicino');
     const n = w.normal;
-    const spot = new THREE.Vector3(w.point.x, 0, w.point.z).addScaledVector(n, 0.22 * s);
+    const want = new THREE.Vector3(w.point.x, 0, w.point.z).addScaledVector(n, 0.22 * s);
     const yaw = Math.atan2(n.x, n.z);
+    // along the wall when the spot in front of it is taken (a chair, a plant, a person)
+    const f = standSpot(app, ch, want.x, want.z, { ignore: w.prop ? [w.prop] : [], dir: new THREE.Vector3(-n.z, 0, n.x) });
+    if (!f.free || f.moved > 0.9) dir.fail('Non c’è spazio contro il muro');
+    const spot = new THREE.Vector3(f.x, 0, f.z);
     if (!dir.placeAt(ch, spot, yaw, { check: false, label: 'recita', commit: false })) dir.fail('Non c’è spazio contro il muro');
     const busy = busyLimbs(app, ch);
     const crossed = vi === 2 && !busy['hand.L'] && !busy['hand.R'];

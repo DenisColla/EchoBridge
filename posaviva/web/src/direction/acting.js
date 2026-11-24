@@ -345,7 +345,6 @@ export function install(app, dir) {
   const MORE_RE = /(^|\s)(piu|ancora piu) (marcat[oa]|esagerat[oa]|enfatic[oa]|teatrale|espressiv[oa])(\s|$)|^esagera( di piu)?$|^rincara( la dose)?$/;
   const LESS_RE = /(^|\s)(piu (accennat[oa]|sottile|discret[oa]|contenut[oa])|meno (marcat[oa]|esagerat[oa]|enfatic[oa]|teatrale|espressiv[oa]))(\s|$)/;
   const OTHER_RE = /(^|\s)(un altra|un'altra|altra|cambia) (variante|versione)(\s|$)/;
-  const HIM_RE = /(sussurr|bisbigli)\w*(gli|le)(\s|$)/;
 
   dir.registerVoice({
     id: 'acting',
@@ -386,7 +385,7 @@ export function install(app, dir) {
         if (!partner) partner = people().find((c) => c !== actor) || null;
       }
       if (!actor) return null;
-      return { beat, delta, take, actor, partner, him: HIM_RE.test(s) };
+      return { beat, delta, take, actor, partner };
     },
     run(m, ctx) {
       const { actor } = m;

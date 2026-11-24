@@ -113,7 +113,8 @@ export function sigOf(ch) {
   const p = ch.getPose();
   const r2 = (x) => (Math.round(x * 100) / 100 || 0).toFixed(2);
   let s = ch.root.position.toArray().map(r2).join(',') + '|' + r2(ch.root.rotation.y);
-  for (const k of Object.keys(p.bones).sort()) { const q = p.bones[k]; if (Math.abs(q[3]) > 0.99995) continue; s += '|' + k + q.map(r2).join(','); }
+  // (the eyes are the face module's: the gaze moves them on its own)
+  for (const k of Object.keys(p.bones).sort()) { const q = p.bones[k]; if (k.startsWith('eye.') || Math.abs(q[3]) > 0.99995) continue; s += '|' + k + q.map(r2).join(','); }
   s += '|' + p.root.map(r2).join(',');
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
