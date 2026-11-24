@@ -151,7 +151,12 @@ export function install(app, dir) {
         shot = V.style === 'single'
           ? engine.single(S, P, { size: V.size, lens: V.lens, alpha: V.alpha, height: h, side, frame })
           : engine.ots(S, P, { size: V.size, lens: V.lens, back: V.back, height: h, side, frame });
-        if (!shot && V.style !== 'single') shot = engine.single(S, P, { size: 'mcu', height: h, side, frame });
+        // over the shoulder does not work everywhere (people very close, furniture right behind the
+        // one in front, a wall): a clean single from the same side when it frames better
+        if (V.style !== 'single' && (!shot || !shot.clear || shot.score > 2.2)) {
+          const alt = engine.single(S, P, { size: V.size === 'cu' ? 'cu' : 'mcu', height: h, side, frame });
+          if (alt && (!shot || (alt.clear && !shot.clear) || (alt.clear === shot.clear && alt.score + 0.6 < shot.score))) shot = alt;
+        }
         // a new angle keeps the name of the shot it varies (Campo / Controcampo of the same person)
         const base = kind === 'ots' ? null : kind === 'variant'
           ? (o.base || (last?.kind === 'controcampo' && dir.byId(last.s) === S ? 'controcampo' : 'campo'))

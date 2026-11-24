@@ -571,7 +571,7 @@ export class ShotEngine {
               if (!pt.ok || pt.v > 0.97) score += 3;
             }
           }
-          cands.push({ O, score, los: [bA.face[0], bB.face[0]], meta: { f, phi } });
+          cands.push({ O, score, los: [bA.face[0], bB.face[0], bA.spheres[2].c, bB.spheres[2].c], meta: { f, phi } });
         }
       }
     }

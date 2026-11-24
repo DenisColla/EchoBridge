@@ -57,6 +57,9 @@ export class BlockingMap {
     this.mode = 'move'; // 'move' | 'marks'
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pv-dir-blocking-canvas';
+    this.canvas.setAttribute('role', 'img');
+    this.canvas.setAttribute('aria-label', 'Pianta della scena vista dall’alto');
+    this.canvas.__pvMap = this; // (debug / tests)
     this.g = this.canvas.getContext('2d');
     this.view = { cx: 0, cz: 0, s: 60, a: 0 }; // center (m), px per m, yaw of "up"
     this.W = 300; this.H = 260;
