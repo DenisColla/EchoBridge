@@ -10,11 +10,21 @@ export function stamp(prefix = 'posaviva') {
   return `${prefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** Blob -> plain base64 (for the Android bridge). */
+export const blobBase64 = (blob) => new Promise((resolve, reject) => {
+  const fr = new FileReader();
+  fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+  fr.onerror = () => reject(fr.error || new Error('lettura non riuscita'));
+  fr.readAsDataURL(blob);
+});
+
 export class Exporter {
   /** @param {import('../app.js').App} app  @param {import('./viewOffset.js').ViewOffset} viewOffset */
   constructor(app, viewOffset) {
     this.app = app;
     this.viewOffset = viewOffset;
+    /** last exported files [{name, blob, layer}] ("Invia al tablet" sends them) */
+    this.lastExports = [];
   }
 
   get hasBridge() { return !!window.AndroidBridge; }
@@ -115,6 +125,45 @@ export class Exporter {
       catch (e) { if (e?.name === 'AbortError') return { ok: false, cancelled: true }; }
     }
     this._download(blob, file);
+    return { ok: true, where: 'Download' };
+  }
+
+  /**
+   * Saves PNG files [{name, blob}] (export layers): APK gallery, else downloads.
+   * -> {ok, where?, error?}
+   */
+  async saveFiles(files) {
+    for (const f of files) {
+      if (window.AndroidBridge?.saveImage) {
+        const res = String(window.AndroidBridge.saveImage(await blobBase64(f.blob), f.name) || '');
+        if (!res.startsWith('ok')) return { ok: false, error: res.replace(/^error:/, '') || 'errore sconosciuto' };
+      } else this._download(f.blob, f.name);
+    }
+    return { ok: true, where: window.AndroidBridge?.saveImage ? 'Galleria › PosaViva' : 'Download' };
+  }
+
+  /** Share sheet with one or more PNG files (APK: staged files + Android share; Web Share), else downloads. */
+  async shareFiles(files) {
+    const B = window.AndroidBridge;
+    if (files.length === 1 && B?.shareImage && !B.tabletShare) {
+      B.shareImage(await blobBase64(files[0].blob), files[0].name);
+      return { ok: true, shared: true };
+    }
+    if (B?.tabletShare && B.tabletClear && B.tabletAddFile) {
+      B.tabletClear();
+      for (const f of files) {
+        const r = String(B.tabletAddFile(await blobBase64(f.blob), f.name, 'image/png') || '');
+        if (!r.startsWith('ok')) return { ok: false, error: r.replace(/^error:/, '') || 'errore sconosciuto' };
+      }
+      B.tabletShare();
+      return { ok: true, shared: true };
+    }
+    const fl = typeof File === 'function' ? files.map((f) => new File([f.blob], f.name, { type: 'image/png' })) : [];
+    if (fl.length && navigator.canShare?.({ files: fl })) {
+      try { await navigator.share({ files: fl, title: 'PosaViva' }); return { ok: true, shared: true }; }
+      catch (e) { if (e?.name === 'AbortError') return { ok: false, cancelled: true }; }
+    }
+    for (const f of files) this._download(f.blob, f.name);
     return { ok: true, where: 'Download' };
   }
 

@@ -4,6 +4,7 @@ import { h, icon, iconButton, button, segmented, toggle, section, toast, haptic,
 import { formatBytes, store } from './storage.js';
 import { sceneSlug } from './scenes.js';
 import { stamp } from './exporter.js';
+import { openTablet } from './tablet.js';
 
 const MONTHS = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 
@@ -222,19 +223,54 @@ export function openScenes(ctx) {
 }
 
 // ---------------------------------------------------------------- export image
-export function openExport(ctx, { share = false } = {}) {
+/** Export layers (F21): same camera and size, the PNGs stack pixel-perfect. */
+export const EXPORT_LAYERS = [
+  { id: 'all', label: 'Scena completa', icon: 'image', suffix: 'scena' },
+  { id: 'characters', label: 'Solo personaggi', icon: 'user', suffix: 'personaggi' },
+  { id: 'environment', label: 'Solo ambiente', icon: 'mountain', suffix: 'ambiente' },
+  { id: 'set', label: 'Tutti i livelli', icon: 'layers', suffix: '' },
+];
+export const EXPORT_SCALES = [1, 2, 3, 4];
+
+/**
+ * Renders the chosen layer(s) -> [{name, blob, layer}] (also kept as exporter.lastExports
+ * for "Invia al tablet"). opts: {layer, scale, transparent, crop, guides, base}
+ */
+export async function renderExports(ctx, { layer = 'all', scale = 2, transparent = false, crop = false, guides = false, base = stamp() } = {}) {
+  const { exporter, app } = ctx;
+  const g = app.sceneTools?.guides;
+  const frameRect = crop ? g?.getFrameRectNormalized?.() || null : null;
+  const ids = layer === 'set' ? ['all', 'characters', 'environment'] : [layer];
+  const out = [];
+  for (const id of ids) {
+    let canvas = await exporter.capture({ scale, transparent: id === 'characters' ? true : transparent, layer: id });
+    if (guides && id === 'all' && typeof g?.drawOnCapture === 'function') g.drawOnCapture(canvas, { crop: !!frameRect });
+    if (frameRect) canvas = exporter.crop(canvas, frameRect);
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('immagine troppo grande');
+    const L = EXPORT_LAYERS.find((x) => x.id === id);
+    out.push({ name: ids.length > 1 || id !== 'all' ? `${base}-${L.suffix}.png` : `${base}.png`, blob, layer: id });
+  }
+  exporter.lastExports = out;
+  return out;
+}
+
+export function openExport(ctx, { share = false, layer: layer0 = null } = {}) {
   const { exporter, settings, app } = ctx;
-  let scale = settings.get('exportScale') || 2;
+  let scale = EXPORT_SCALES.includes(settings.get('exportScale')) ? settings.get('exportScale') : 2;
   let transparent = !!settings.get('exportTransparent');
+  let layer = EXPORT_LAYERS.some((l) => l.id === layer0) ? layer0 : EXPORT_LAYERS.some((l) => l.id === settings.get('exportLayer')) ? settings.get('exportLayer') : 'all';
   const guides = app.sceneTools?.guides;
   const frameRect = guides?.getFrameRectNormalized?.() || null;
   let crop = frameRect ? settings.get('exportCrop') !== false : false;
   // perspective guides drawn into the picture (only offered while some guide is shown)
   const guidesShown = !!guides?.active && typeof guides.drawOnCapture === 'function';
   let withGuides = guidesShown && settings.get('exportGuides') === true;
+  const previewLayer = () => (layer === 'set' ? 'all' : layer);
+  const transpOf = (l) => (l === 'characters' ? true : transparent);
   /** capture -> optional guides -> optional crop to the comic panel */
   const compose = (canvas) => {
-    if (withGuides) guides.drawOnCapture(canvas, { crop: crop && !!frameRect });
+    if (withGuides && previewLayer() === 'all') guides.drawOnCapture(canvas, { crop: crop && !!frameRect });
     return crop && frameRect ? exporter.crop(canvas, frameRect) : canvas;
   };
 
@@ -243,62 +279,97 @@ export function openExport(ctx, { share = false } = {}) {
   const updateSize = () => {
     const sz = exporter.exportSize(scale);
     const w = crop && frameRect ? Math.round(sz.w * frameRect.w) : sz.w, hh = crop && frameRect ? Math.round(sz.h * frameRect.h) : sz.h;
-    sizeLabel.textContent = `${w} × ${hh} px · PNG${transparent ? ' con trasparenza' : ''}`;
+    const n = layer === 'set' ? ' · 3 file allineati' : '';
+    sizeLabel.textContent = `${w} × ${hh} px · PNG${transpOf(previewLayer()) ? ' con trasparenza' : ''}${n}`;
   };
-  const scaleSeg = segmented({ options: [{ value: 1, label: '1×' }, { value: 2, label: '2×' }, { value: 3, label: '3×' }], value: scale,
+  // content: 2 × 2 grid of large buttons (44 px+ targets)
+  const layerBtns = new Map();
+  const layerGrid = h('div', { class: 'pv-io-layer-grid', role: 'radiogroup', 'aria-label': 'Contenuto' });
+  for (const L of EXPORT_LAYERS) {
+    const b = h('button', { type: 'button', class: 'pv-io-layer', role: 'radio' }, icon(L.icon, 18), h('span', {}, L.label));
+    b.addEventListener('click', () => { haptic('tick'); setLayer(L.id); });
+    layerBtns.set(L.id, b);
+    layerGrid.appendChild(b);
+  }
+  const layerNote = h('p', { class: 'pv-io-note' });
+  const scaleSeg = segmented({ options: EXPORT_SCALES.map((v) => ({ value: v, label: `${v}×` })), value: scale,
     onChange: (v) => { haptic('tick'); scale = +v; settings.set('exportScale', scale); updateSize(); } });
-  const transpToggle = toggle({ label: 'Sfondo trasparente', value: transparent, onChange: (v) => { transparent = v; settings.set('exportTransparent', v); updateSize(); renderPreview(); } });
+  const transpToggle = toggle({ label: 'Sfondo trasparente', value: transparent, onChange: (v) => { if (layer === 'characters') return; transparent = v; settings.set('exportTransparent', v); updateSize(); renderPreview(); } });
   const cropToggle = frameRect ? toggle({ label: 'Ritaglia alla vignetta', value: crop, onChange: (v) => { crop = v; settings.set('exportCrop', v); updateSize(); renderPreview(); } }) : null;
   const guidesToggle = guidesShown ? toggle({ label: 'Includi le guide prospettiche', value: withGuides, onChange: (v) => { withGuides = v; settings.set('exportGuides', v); renderPreview(); } }) : null;
   const note = h('p', { class: 'pv-io-note' }, guidesShown
-    ? 'Maniglie, selezione e altri strumenti a schermo non compaiono nell\'immagine.'
+    ? 'Maniglie, selezione e altri strumenti a schermo non compaiono nell\'immagine. Le guide vanno solo nella scena completa.'
     : 'Gli strumenti a schermo non compaiono nell\'immagine. Le guide prospettiche si attivano in Camera › Guide.');
+  const tabletBtn = button({ label: 'Invia al tablet', icon: 'tablet', onClick: () => run('tablet') });
+  tabletBtn.classList.add('pv-io-export-tablet');
+
+  function setLayer(id) {
+    layer = id;
+    settings.set('exportLayer', id);
+    for (const [k, b] of layerBtns) { b.classList.toggle('active', k === id); b.setAttribute('aria-checked', String(k === id)); }
+    layerNote.textContent = {
+      all: 'Tutto quello che vedi, come sullo schermo.',
+      characters: 'Solo i personaggi e gli oggetti che tengono in mano, su sfondo trasparente. Luci e ombre portate dall\'ambiente restano.',
+      environment: 'La scena senza personaggi: ambienti, oggetti, paesaggio e sfondo.',
+      set: 'Tre PNG con la stessa inquadratura e dimensione (scena, personaggi, ambiente): sovrapponili come livelli.',
+    }[id];
+    const forced = id === 'characters';
+    transpToggle.setValue(forced || transparent);
+    const inp = transpToggle.querySelector('input');
+    if (inp) inp.disabled = forced;
+    updateSize();
+    renderPreview();
+  }
 
   const body = h('div', { class: 'pv-io-export' },
     preview,
     h('div', { class: 'pv-io-export-opts' },
+      section('Contenuto', [layerGrid, layerNote]),
       section('Risoluzione', [scaleSeg, sizeLabel]),
-      section('Opzioni', [transpToggle, cropToggle, guidesToggle, note])));
+      section('Opzioni', [transpToggle, cropToggle, guidesToggle, note]),
+      tabletBtn));
   const m = modal({
     title: share ? 'Condividi immagine' : 'Esporta immagine', icon: share ? 'share' : 'image', kind: 'sheet', body, className: 'pv-io-export-sheet',
     actions: share
-      ? [{ label: 'Salva', icon: 'download', variant: 'ghost', onClick: () => { run(false); return false; } }, { label: 'Condividi', icon: 'share', variant: 'primary', onClick: () => { run(true); return false; } }]
-      : [{ label: 'Condividi', icon: 'share', variant: 'ghost', onClick: () => { run(true); return false; } }, { label: exporter.hasBridge ? 'Salva in Galleria' : 'Scarica PNG', icon: 'download', variant: 'primary', onClick: () => { run(false); return false; } }],
+      ? [{ label: 'Salva', icon: 'download', variant: 'ghost', onClick: () => { run('save'); return false; } }, { label: 'Condividi', icon: 'share', variant: 'primary', onClick: () => { run('share'); return false; } }]
+      : [{ label: 'Condividi', icon: 'share', variant: 'ghost', onClick: () => { run('share'); return false; } }, { label: exporter.hasBridge ? 'Salva in Galleria' : 'Scarica PNG', icon: 'download', variant: 'primary', onClick: () => { run('save'); return false; } }],
   });
-  updateSize();
 
-  let prevToken = 0;
+  let prevToken = 0, ready = false;
   async function renderPreview() {
+    if (!ready) return;
     const tok = ++prevToken;
     try {
       const c = app.canvas;
-      const big = await exporter.capture({ height: Math.min(360, Math.round((c.clientHeight || 360) * 0.6)), transparent });
+      const l = previewLayer();
+      const big = await exporter.capture({ height: Math.min(360, Math.round((c.clientHeight || 360) * 0.6)), transparent: transpOf(l), layer: l });
       if (tok !== prevToken) return;
       const out = compose(big);
       out.className = 'pv-io-export-canvas';
-      preview.classList.toggle('checker', transparent);
+      preview.classList.toggle('checker', transpOf(l));
       preview.replaceChildren(out);
     } catch (e) { console.warn('[PosaViva] preview failed', e); preview.replaceChildren(icon('image', 30)); }
   }
+  setLayer(layer);
   // after the enter transition: the capture blocks the main thread briefly
-  setTimeout(renderPreview, 260);
+  setTimeout(() => { ready = true; renderPreview(); }, 260);
 
   let running = false;
-  async function run(doShare) {
+  async function run(mode) {
     if (running) return;
     running = true;
     haptic('tick');
-    const b = busy('Preparo l\'immagine…');
+    const b = busy(layer === 'set' ? 'Preparo i livelli…' : 'Preparo l\'immagine…');
     try {
       await new Promise((r) => setTimeout(r, 30)); // let the progress dialog paint
-      const canvas = compose(await exporter.capture({ scale, transparent }));
-      const name = stamp();
-      const r = doShare ? await exporter.shareImage(canvas, name) : await exporter.saveImage(canvas, name);
+      const files = await renderExports(ctx, { layer, scale, transparent, crop: crop && !!frameRect, guides: withGuides });
+      if (mode === 'tablet') { b.close(); m.close('tablet'); await openTablet(ctx, files); return; }
+      const r = mode === 'share' ? await exporter.shareFiles(files) : await exporter.saveFiles(files);
       b.close();
       if (r.ok) {
-        m.close(doShare ? 'share' : 'save');
+        m.close(mode);
         haptic('success');
-        if (!r.shared) toast(`Immagine salvata in ${r.where}`, { kind: 'ok', ms: 2800 });
+        if (!r.shared) toast(files.length > 1 ? `${files.length} livelli salvati in ${r.where}` : `Immagine salvata in ${r.where}`, { kind: 'ok', ms: 2800 });
       } else if (!r.cancelled) toast(`Esportazione non riuscita: ${r.error}`, { kind: 'error', ms: 3500 });
     } catch (e) {
       b.close();

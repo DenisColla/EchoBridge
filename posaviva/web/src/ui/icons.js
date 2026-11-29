@@ -115,6 +115,9 @@ const P = {
   twoShot: '<path d="M3 8V5.5A1.5 1.5 0 0 1 4.5 4H7M17 4h2.5A1.5 1.5 0 0 1 21 5.5V8M21 16v2.5a1.5 1.5 0 0 1-1.5 1.5H17M7 20H4.5A1.5 1.5 0 0 1 3 18.5V16"/><circle cx="9" cy="10" r="2"/><circle cx="15.5" cy="10.5" r="1.7"/><path d="M5.8 17c.5-2 1.7-3.1 3.2-3.1s2.7 1.1 3.2 3.1M12.9 17c.4-1.7 1.4-2.6 2.6-2.6s2.2.9 2.6 2.6"/>',
   mask: '<path d="M4.5 4.5c5 1.8 10 1.8 15 0v6a7.5 7.5 0 0 1-15 0z"/><path d="M7.8 9.6c.7-.7 1.9-.7 2.6 0M13.6 9.6c.7-.7 1.9-.7 2.6 0M9.3 14c1.6 1.4 3.8 1.4 5.4 0"/>',
   marks: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="m6.5 6.5 3 3m0-3-3 3M14.5 14.5l3 3m0-3-3 3"/><path d="M9.5 15.5c2-.3 3.2-1.5 3.5-3.5s1.5-3.2 3.5-3.5" stroke-dasharray="1.6 2.2"/>',
+  // Invia al tablet (a tablet with Wi-Fi waves) and the project package
+  tablet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M11 18h2"/><path d="M9 10.5a4.2 4.2 0 0 1 6 0M10.6 12.6a1.9 1.9 0 0 1 2.8 0"/><circle cx="12" cy="14.6" r=".4"/>',
+  package: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9M8 5.3l8 4.5"/>',
 };
 
 export function icon(name, size = 22) {

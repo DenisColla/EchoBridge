@@ -49,6 +49,7 @@ export const CHAPTERS = [
   { id: 'camera', title: 'Camera e prospettiva', icon: 'camera' },
   { id: 'stile', title: 'Stile di resa', icon: 'palette' },
   { id: 'file', title: 'Salvare ed esportare', icon: 'save' },
+  { id: 'consegna', title: 'Livelli, tablet e progetto', icon: 'layers' },
 ];
 
 /** Topics suggested at the top of the index ("Inizia da qui"). */
@@ -1012,12 +1013,12 @@ export const TOPICS = [
   },
   {
     id: 'esportare', chapter: 'file', icon: 'image', title: 'Esportare o condividere l\'immagine',
-    summary: 'PNG fino a 3×, sfondo trasparente, ritaglio alla vignetta',
+    summary: 'PNG fino a 4×, sfondo trasparente, ritaglio alla vignetta',
     keywords: 'esportare esporta immagine png salvare galleria condividi condividere risoluzione trasparente ritaglia vignetta guide foto',
     where: ['Menu'],
     steps: [
       'Tocca [menu] › **Esporta immagine PNG** (o **Condividi immagine**).',
-      '**Risoluzione**: 1×, 2× o 3×; sotto vedi la misura in pixel.',
+      '**Risoluzione**: 1×, 2×, 3× o 4×; sotto vedi la misura in pixel.',
       '**Sfondo trasparente** per scontornare la figura; **Ritaglia alla vignetta** se hai scelto una vignetta in **Camera** › **Guide**; **Includi le guide prospettiche** se sono visibili.',
       '**Salva in Galleria** (sul computer: **Scarica PNG**) oppure **Condividi** per inviarla a un\'altra app.',
     ],
@@ -1052,6 +1053,106 @@ export const TOPICS = [
       { t: '**Archivio** mostra quanto spazio occupano le scene salvate.', when: noProjects },
     ],
     go: { action: 'openSettings', label: 'Apri Impostazioni' }, related: ['salvare'],
+  },
+
+  // ================================================================== CONSEGNA (export phase)
+  // Layered export, Invia al tablet, project package, lens shift, Due toni, adaptive quality.
+  {
+    id: 'livelli', chapter: 'consegna', icon: 'layers', title: 'Esportare per livelli',
+    summary: 'Solo personaggi, solo ambiente o tutti i livelli allineati',
+    keywords: 'livelli layer personaggi ambiente sfondo scontorno trasparente separati allineati photoshop clip studio procreate',
+    where: ['Menu', 'Esporta immagine PNG', 'Contenuto'],
+    when: (e) => typeof e.app?.modules?.ui?.renderExports === 'function',
+    steps: [
+      'Tocca [menu] › **Esporta immagine PNG**.',
+      'In **Contenuto** scegli **Scena completa**, **Solo personaggi** (figure e oggetti in mano, sfondo trasparente), **Solo ambiente** (la scena senza personaggi) o **Tutti i livelli**.',
+      'Scegli la **Risoluzione** (1×–4×) e tocca **Salva in Galleria** (sul computer: **Scarica PNG**).',
+    ],
+    tips: [
+      '**Tutti i livelli** salva tre PNG con la stessa inquadratura e la stessa misura: sovrapposti nel programma di disegno combaciano al pixel.',
+      'Nel livello dei personaggi luci e ombre portate dall\'ambiente restano, così la luce è la stessa della scena completa.',
+      'Puoi dirlo a voce: «esporta solo i personaggi», «esporta tutti i livelli».',
+    ],
+    go: { action: 'exportImage', label: 'Apri Esporta immagine' }, related: ['esportare', 'tablet'],
+  },
+  {
+    id: 'tablet', chapter: 'consegna', icon: 'tablet', title: 'Inviare al tablet',
+    summary: 'Le immagini arrivano sul tablet via Wi-Fi con un codice QR',
+    keywords: 'tablet wifi wi-fi qr codice inviare mandare trasferire ipad galaxy tab browser condividi',
+    where: ['Menu', 'Invia al tablet'],
+    when: (e) => typeof e.app?.modules?.ui?.sendToTablet === 'function',
+    steps: [
+      'Esporta l\'immagine (o i livelli) e tocca **Invia al tablet** nella finestra di esportazione, oppure [menu] › **Invia al tablet** per l\'ultima esportazione.',
+      'Collega il tablet alla stessa rete Wi-Fi del telefono (va bene anche l\'hotspot del telefono).',
+      'Inquadra il codice QR con la fotocamera del tablet, o scrivi l\'indirizzo nel browser: si apre una pagina con le immagini e il pulsante **Scarica**.',
+      'Quando hai finito tocca **Chiudi**: il collegamento si spegne.',
+    ],
+    tips: [
+      '**Condividi…** manda gli stessi file con un\'altra app (Quick Share, email, chat).',
+      'Nella versione per browser il collegamento diretto non c\'è: **Condividi…** o **Scarica**.',
+      'A voce: «invia al tablet».',
+    ],
+    go: { action: 'sendToTablet', label: 'Invia al tablet' }, related: ['livelli', 'progetto-file'],
+  },
+  {
+    id: 'progetto-file', chapter: 'consegna', icon: 'package', title: 'Esportare e importare il progetto',
+    summary: 'Un solo file .posaviva con scena, progetto, pose e impostazioni',
+    keywords: 'progetto file posaviva esporta importa backup copia altro dispositivo pose impostazioni archivio',
+    where: ['Menu'],
+    when: (e) => typeof e.app?.modules?.ui?.exportProject === 'function',
+    steps: [
+      'Tocca [menu] › **Esporta progetto (.posaviva)**: la scena aperta, il progetto in uso (sezioni, scene, paesaggi, personaggi, pose), le tue pose degli altri progetti e le preferenze di esportazione finiscono in un file.',
+      'Sull\'altro dispositivo: [menu] › **Importa progetto** e scegli il file.',
+      'Il progetto arriva nei **Progetti** come nuovo progetto; poi puoi aprire subito la sua scena.',
+    ],
+    tips: [
+      'Un file creato da una versione più recente dell\'app non si apre: aggiorna PosaViva.',
+      'Funzionano anche i file .posaviva esportati da **Progetti**.',
+      'A voce: «esporta il progetto».',
+    ],
+    go: { action: 'exportProject', label: 'Esporta progetto' }, related: ['file-scena', 'progetti'],
+  },
+  {
+    id: 'decentramento', chapter: 'consegna', icon: 'building', title: 'Decentramento: verticali dritte',
+    summary: 'Sposta l\'inquadratura senza inclinare la camera',
+    keywords: 'decentramento basculabile tilt shift lens shift verticali dritte edifici architettura prospettiva cadenti bolla',
+    where: ['Camera', 'Decentramento (ottica basculabile)'],
+    when: (e) => typeof e.app?.sceneTools?.camera?.setShift === 'function',
+    steps: [
+      'Apri **Camera** e scorri fino a **Decentramento (ottica basculabile)**.',
+      '**Verticali dritte** mette la camera in bolla e compensa: gli edifici non convergono più verso l\'alto o il basso.',
+      'Regola **Decentramento verticale** e **orizzontale** per rimettere il soggetto nella vignetta; **Azzera** li riporta a 0.',
+    ],
+    tips: ['Il decentramento si salva con la scena e vale anche nelle immagini esportate.', 'A voce: «verticali dritte», «decentra in alto».'],
+    go: { tool: 'camera' }, related: ['guide'],
+  },
+  {
+    id: 'due-toni', chapter: 'consegna', icon: 'palette', title: 'Stile Due toni e spessore china',
+    summary: 'Luce e ombra in due colori piatti, china più o meno spessa',
+    keywords: 'due toni notan cel shading bianco nero luce ombra soglia colori china spessore linea contorno inchiostro',
+    where: ['Stile'],
+    when: (e) => (e.app?.modules?.render?.STYLES || []).some((s) => s.id === 'twotone'),
+    steps: [
+      'Apri **Stile** e scegli **Due toni**.',
+      'In **Due toni** sposta **Soglia luce / ombra** e scegli **Colore luce** e **Colore ombra**.',
+      'In **Contorni** regola **Spessore china** (da 0,5 a 8 px): vale anche per gli stili Fumetto e Linee.',
+    ],
+    tips: ['Sposta le luci (Scena › Luci) per disegnare le masse di luce e ombra.', 'A voce: «stile due toni», «china più spessa».'],
+    go: { tool: 'style' }, related: ['stili'],
+  },
+  {
+    id: 'qualita-adattiva', chapter: 'consegna', icon: 'gauge', title: 'Qualità adattiva',
+    summary: 'Gesti fluidi: la resa scende un attimo mentre trascini',
+    keywords: 'qualita adattiva fluido lento scatti prestazioni risoluzione ombre gesti',
+    where: ['Stile', 'Qualità e prestazioni'],
+    when: (e) => typeof e.app?.modules?.render?.perf?.setAdaptive === 'function',
+    steps: [
+      'È attiva da subito: mentre trascini, ruoti la vista o metti in posa, risoluzione e ombre scendono un po\'.',
+      'Appena ti fermi (circa 0,2 secondi) l\'immagine torna nitida.',
+      'Per spegnerla: **Stile** › **Qualità e prestazioni** › **Qualità adattiva**.',
+    ],
+    tips: ['Le immagini esportate sono sempre alla qualità piena.'],
+    go: { tool: 'style' }, related: ['stili'],
   },
 
   // ================================================================== PLACEHOLDERS
