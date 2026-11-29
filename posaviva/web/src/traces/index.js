@@ -68,7 +68,11 @@ export function create(app, shell) {
     if (d) { d.layers ||= {}; d.strokes ||= {}; }
     return d;
   };
-  const meshOf = (ch, key) => (key === 'body' ? ch.body : ch.attachments?.find((m) => m.userData?.garment === key) || null);
+  const meshOf = (ch, key) => {
+    if (key === 'body') return ch.body;
+    for (const m of ch.attachments || []) if (m.userData?.garment === key) return m;
+    return null;
+  };
   const garmentIds = (ch) => (app.clothing?.items?.(ch) || []).map((it) => it.id).filter((id) => meshOf(ch, id));
 
   /** targets of the selected character for the panel: [{key, label}] */

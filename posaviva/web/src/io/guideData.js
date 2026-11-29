@@ -1054,6 +1054,46 @@ export const TOPICS = [
     go: { action: 'openSettings', label: 'Apri Impostazioni' }, related: ['salvare'],
   },
 
+  // ================================================================== TRACCE E LETTO (G26, G27)
+  {
+    id: 'tracce', chapter: 'aspetto', icon: 'drop', title: 'Tracce: polvere, fango, sangue, bagnato',
+    summary: 'Sporca pelle e vestiti per zone o con il pennello',
+    keywords: 'tracce sporco polvere fango sangue usura strappi strappato bagnato pioggia fuliggine cenere sporcare dipingere pennello battaglia',
+    where: ['Aspetto', 'Tracce'],
+    steps: [
+      'Seleziona un personaggio e apri **Aspetto** › **Tracce**.',
+      'In **Su** scegli dove: **Tutto**, solo la **Pelle** o un capo che indossa.',
+      'Scegli la traccia (**Polvere**, **Fango**, **Sangue**, **Usura/strappi**, **Bagnato**, **Fuliggine**), la **Zona** (Gambe, Braccia, Viso, Busto, Tutto) e regola **Quantità**.',
+      'Per un punto preciso tocca **Dipingi** e trascina il dito sul personaggio; con **Gomma** cancelli. Fuori dal corpo la vista ruota come sempre.',
+      '**Look pronti** applica in un colpo *Dopo la battaglia*, *Sotto la pioggia*, *Dall\'incendio*, *Nel fango*, *Nel deserto*; **Pulito** toglie tutto.',
+    ],
+    tips: [
+      'Con tanta **Usura** i vestiti si strappano davvero: si vede la pelle sotto.',
+      'Le tracce si salvano con la scena e ogni modifica si annulla con un solo tocco su Annulla.',
+      'A voce: "sporca di fango le gambe di Marco", "Anna è bagnata fradicia", "pulisci Luca".',
+    ],
+    when: (e) => !!e.app?.traces,
+    go: { tool: 'traces' }, context: ['traces'], related: ['vestiti', 'letto'],
+  },
+  {
+    id: 'letto', chapter: 'scena', icon: 'bed', title: 'Letto vero: coperte e cuscini',
+    summary: 'Coperte che si posano su chi è a letto, cuscino che si incava, capelli sul cuscino',
+    keywords: 'letto coperta coperte piumone lenzuolo rimbocca rimboccare cuscino sdraiato dormire capelli gravità',
+    where: ['Scena', 'Oggetti', 'Letto'],
+    steps: [
+      'Aggiungi un **Letto** da **Oggetti**, seleziona un personaggio e tieni premuto il letto › **Sdraiati…** › **Sulla schiena**.',
+      'La coperta si adagia sul corpo e sul materasso, il cuscino si incava sotto la testa.',
+      'Nei parametri del letto: **Coperte** (Coperta, Piumone, Lenzuolo, Nessuna, Classica), **Coperta fino a** (Piedi, Vita, Petto, Spalle) e **Rimbocca**.',
+      '**Rifatto** spento lascia la coperta stropicciata.',
+    ],
+    tips: [
+      'I capelli lunghi cadono con la gravità quando il personaggio è sdraiato, piegato o a testa in giù, e si allargano sul cuscino o sul pavimento.',
+      'A voce: "copri Anna fino alle spalle", "rimbocca le coperte", "metti il piumone".',
+    ],
+    when: (e) => !!e.app?.bedding,
+    related: ['tracce', 'capelli'],
+  },
+
   // ================================================================== PLACEHOLDERS
   // Features of the next phases. NOT SHOWN to users (status 'planned'). Fill the steps
   // after checking the feature in the running app, then set status 'live' and a `when`.

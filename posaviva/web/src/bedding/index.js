@@ -60,7 +60,7 @@ export function create(app) {
       ch.root.updateWorldMatrix(true, true);
       const pel = ch.boneByName?.get('pelvis.L') || ch.boneByName?.get('spine05') || ch.bones[0];
       pel.getWorldPosition(_v).applyMatrix4(inv);
-      if (Math.abs(_v.x) > info.W / 2 + 0.15 || Math.abs(_v.z) > info.L / 2 + 0.1 || _v.y < info.top - 0.3 || _v.y > info.top + 0.55) continue;
+      if (Math.abs(_v.x) > info.W / 2 + 0.15 || Math.abs(_v.z) > info.L / 2 + 0.1 || _v.y < info.top - 0.2 || _v.y > info.top + 0.32) continue; // lying or sitting on it, not standing by it
       out.push(ch);
     }
     return out;
