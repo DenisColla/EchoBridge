@@ -4,6 +4,7 @@
 import { h, section, chips, button, toast, haptic, promptDialog, confirmDialog } from '../ui/kit.js';
 import { PRESETS, GROUPS, PRESET_BY_ID } from './presets/index.js';
 import { TIMES, WEATHERS, SEASONS } from './atmos.js';
+import { SEA_STATES } from '../sea/waves.js';
 import { presetThumb, storeThumb } from './thumbs.js';
 import { ICON_NAMES } from '../ui/icons.js';
 
@@ -23,6 +24,7 @@ export function registerLandscapesTool(app, shell, manager) {
     if (prefs.time) s.time = prefs.time;
     if (prefs.weather) s.weather = prefs.weather;
     if (prefs.season) s.season = prefs.season;
+    if (prefs.sea) s.sea = prefs.sea;
     if (prefs.density !== null && prefs.density !== undefined) s.density = prefs.density;
     return s;
   };
@@ -124,7 +126,7 @@ export function registerLandscapesTool(app, shell, manager) {
           c.setValue(id);
           haptic('tick');
           // an active landscape changes in place (objects and edits are kept)
-          if (manager.current && id !== 'auto' && !manager.busy) { manager.setAtmosphere({ [key]: id }); sync(); }
+          if (manager.current && id !== 'auto' && !manager.busy && (key !== 'sea' || PRESET_BY_ID.get(manager.current.resolved.preset)?.group === 'mare')) { manager.setAtmosphere({ [key]: id }); sync(); }
         } });
         c.classList.add('pv-ls-chips');
         return section(title, [c], { collapsible: false });
@@ -132,15 +134,18 @@ export function registerLandscapesTool(app, shell, manager) {
       const timeSec = mkChips('time', TIMES, 'Ora del giorno');
       const weatherSec = mkChips('weather', WEATHERS, 'Meteo');
       const seasonSec = mkChips('season', SEASONS, 'Stagione');
+      // sea state of the Mare presets (an active sea changes in place: one step 'mare')
+      const seaSec = mkChips('sea', SEA_STATES, 'Mare');
+      const showSea = () => { const cur = PRESET_BY_ID.get(manager.current?.resolved?.preset); seaSec.style.display = prefs.group === 'mare' || cur?.group === 'mare' ? '' : 'none'; };
       const dens = chips({ items: DENSITY, value: prefs.density === null || prefs.density === undefined ? 'auto' : String(prefs.density), onSelect: (id) => {
         prefs.density = id === 'auto' ? null : +id; savePrefs(prefs); dens.setValue(id); haptic('tick');
       } });
       dens.classList.add('pv-ls-chips');
       const densSec = section('Quantità di oggetti', [dens, h('div', { class: 'pv-ls-note' }, 'Vale dal prossimo «Genera nuovo».')]);
-      const quick = h('div', { class: 'pv-ls-quick' }, timeSec, weatherSec, seasonSec, densSec);
+      const quick = h('div', { class: 'pv-ls-quick' }, seaSec, timeSec, weatherSec, seasonSec, densSec);
 
       // ---- preset cards by group
-      const groupChips = chips({ items: GROUPS, value: prefs.group, onSelect: (id) => { prefs.group = id; savePrefs(prefs); groupChips.setValue(id); fillGrid(); } });
+      const groupChips = chips({ items: GROUPS, value: prefs.group, onSelect: (id) => { prefs.group = id; savePrefs(prefs); groupChips.setValue(id); fillGrid(); showSea(); } });
       groupChips.classList.add('pv-ls-groups');
       const grid = h('div', { class: 'pv-cards pv-ls-grid', style: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' } });
       const cards = new Map();
@@ -173,7 +178,7 @@ export function registerLandscapesTool(app, shell, manager) {
           const r = c.resolved;
           status.append(
             h('div', { class: 'pv-ls-title' }, p?.label || 'Paesaggio'),
-            h('div', { class: 'pv-ls-sub' }, `${labelOf(TIMES, r.time)} · ${labelOf(WEATHERS, r.weather)} · ${labelOf(SEASONS, r.season)} · variante ${c.seed % 1000}`),
+            h('div', { class: 'pv-ls-sub' }, `${r.sea ? `Mare ${labelOf(SEA_STATES, r.sea).toLowerCase()} · ` : ''}${labelOf(TIMES, r.time)} · ${labelOf(WEATHERS, r.weather)} · ${labelOf(SEASONS, r.season)} · variante ${c.seed % 1000}`),
           );
         } else status.append(h('div', { class: 'pv-ls-title muted' }, 'Nessun paesaggio'), h('div', { class: 'pv-ls-sub' }, 'Scegli un paesaggio qui sotto o premi «Genera nuovo».'));
         btnRegen.disabled = !c || manager.busy;
@@ -181,6 +186,7 @@ export function registerLandscapesTool(app, shell, manager) {
         btnSave.disabled = !c || manager.busy;
         btnNew.disabled = manager.busy;
         markActive();
+        showSea();
       }
 
       ui = {

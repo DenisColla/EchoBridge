@@ -67,6 +67,7 @@ export const POSE_CATEGORIES = [
   { id: 'sit', label: 'Seduti' },
   { id: 'floor', label: 'A terra' },
   { id: 'gesture', label: 'Gesti' },
+  { id: 'water', label: 'In acqua' },
 ];
 
 /** Bones owned by other modules that presets must never overwrite. */

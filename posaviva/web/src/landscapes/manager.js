@@ -26,6 +26,7 @@ import { smooth } from './rand.js';
 const LS_RECENT = 'posaviva.landscapes.recent';
 const DEG = Math.PI / 180;
 const _box = new THREE.Box3(), _b2 = new THREE.Box3(), _v = new THREE.Vector3();
+const _UP = new THREE.Vector3(0, 1, 0);
 const LAMP_TYPES = new Set(['es_lampione', 'lampada_terra', 'abatjour', 'sospensione', 'plafoniera', 'ls_lanterna', 'ls_falo', 'ls_insegna', 'ph_industrial_wall_lamp']);
 const NEON_HEX = { rosa: '#ff4fb8', blu: '#43b6ff', verde: '#55ff8a', rosso: '#ff3b3b', giallo: '#ffd23f', viola: '#b467ff' };
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -60,13 +61,17 @@ export class LandscapeManager extends THREE.EventDispatcher {
     if (!this.env.active || !this.env.terrain.cfg) return 0;
     let h = this.env.terrain.heightAt(x, z);
     const f = this.env.terrain.frame;
+    let deck = false;
     if (this._decks?.length && f) {
       const [lx, lz] = this._toLocal(f, x, z);
       for (const d of this._decks) {
         const dx = lx - d.x, dz = lz - d.z, c = Math.cos(d.yaw || 0), s = Math.sin(d.yaw || 0);
-        if (Math.abs(dx * c - dz * s) <= d.hx && Math.abs(dx * s + dz * c) <= d.hz) h = Math.max(h, d.y);
+        if (Math.abs(dx * c - dz * s) <= d.hx && Math.abs(dx * s + dz * c) <= d.hz) { h = Math.max(h, d.y); deck = true; }
       }
     }
+    // sea landscapes: things put on the open water ride the waves (the deck of a boat wins)
+    const oc = this.env.ocean;
+    if (!deck && oc?.active && oc.cfg.ground === 'surface') h = Math.max(h, oc.heightAt(x, z));
     return h;
   }
 
@@ -191,6 +196,7 @@ export class LandscapeManager extends THREE.EventDispatcher {
       scatter: g.scatter,
       precip: g.noPrecip ? null : atm.rain ? 'rain' : atm.snow ? 'snow' : null,
       sky: g.sky !== false,
+      ocean: g.ocean ? { ...g.ocean, night: !!(atm.night || atm.dusk) } : null,
       fogScale: g.fogScale ?? 1,
       below: atm.fog.color,
     };
@@ -266,6 +272,8 @@ export class LandscapeManager extends THREE.EventDispatcher {
       this.lastStats = { ms, work: Math.round(this._work + (performance.now() - this._sliceT0)), items: made.count, animals: made.animals.length, scatter: b.g.scatter.reduce((a, e) => a + e.items.length, 0) };
       this.current = { id, seed, spec: userSpec, resolved, frame, chars: b.chars, group, animals: made.animals, prevLights, ms, items: made.count };
       this._remember(resolved);
+      // modules adjust the scene to the new ground inside the same undo step (sea: floating)
+      this.dispatchEvent({ type: 'beforecommit', what: 'generate' });
       app.commit('paesaggio');
       this.dispatchEvent({ type: 'generated', id, seed, spec: userSpec, resolved, ms });
       this.dispatchEvent({ type: 'change' });
@@ -380,7 +388,16 @@ export class LandscapeManager extends THREE.EventDispatcher {
       const yaw = it.yaw + frame.yaw;
       let [wx, wz] = this._toWorld(frame, it.x, it.z);
       let p;
-      try { p = M.create({ type: it.type, params, color: it.color || type.color, group, pos: [wx, it.y, wz], rot: [0, yaw, 0] }); }
+      let rot = [0, yaw, 0];
+      if (it.tilt) {
+        // floating objects (sea): tilted on the wave normal (landscape frame -> world)
+        const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw), [tx, tz] = it.tilt;
+        _v.set(tx * c + tz * s, 1, -tx * s + tz * c).normalize();
+        const q = new THREE.Quaternion().setFromUnitVectors(_UP, _v).multiply(new THREE.Quaternion().setFromAxisAngle(_UP, yaw));
+        const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); // props rotate in YXZ order
+        rot = [e.x, e.y, e.z];
+      }
+      try { p = M.create({ type: it.type, params, color: it.color || type.color, group, pos: [wx, it.y, wz], rot }); }
       catch (e) { console.warn('[landscapes] item failed', it.type, e); continue; }
       if (it.fit) {
         // anchor a side of the footprint on the given point
@@ -494,7 +511,7 @@ export class LandscapeManager extends THREE.EventDispatcher {
     if (!c) return false;
     const p2 = cleanSpec(patch);
     const resolved = { ...c.resolved }, spec = { ...c.spec };
-    for (const k of ['time', 'weather', 'season']) if (p2[k]) { resolved[k] = p2[k]; spec[k] = p2[k]; } else if (k in patch && !patch[k]) delete spec[k];
+    for (const k of ['time', 'weather', 'season', 'sea']) if (p2[k]) { resolved[k] = p2[k]; spec[k] = p2[k]; } else if (k in patch && !patch[k]) delete spec[k];
     ++this._token;
     const b = this._build(resolved, c.seed, c.frame, c.chars);
     this.env.build(this._envDesc(b, c.seed, c.frame));
@@ -512,7 +529,8 @@ export class LandscapeManager extends THREE.EventDispatcher {
     }
     this._applyLights(b, c.frame, lamps);
     this.current = { ...c, spec, resolved };
-    this.app.commit('atmosfera');
+    this.dispatchEvent({ type: 'beforecommit', what: 'atmosphere' });
+    this.app.commit(p2.sea && Object.keys(p2).length === 1 ? 'mare' : 'atmosfera');
     this.dispatchEvent({ type: 'change' });
     return true;
   }
@@ -622,6 +640,7 @@ export class LandscapeManager extends THREE.EventDispatcher {
     this.current = { ...cur, prevLights: this.current?.prevLights || app.lightRig?.getState?.() || null };
     for (const ch of app.characters) app.city?.liftCharacter?.(ch);
     this._applyLights(b, cur.frame, []);
+    this.dispatchEvent({ type: 'beforecommit', what: 'saved' });
     app.commit('paesaggio salvato');
     this.dispatchEvent({ type: 'generated', id: cur.id, seed: cur.seed, spec: cur.spec, resolved: cur.resolved, ms: 0 });
     this.dispatchEvent({ type: 'change' });

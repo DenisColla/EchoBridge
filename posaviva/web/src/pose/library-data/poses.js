@@ -433,4 +433,37 @@ export const POSE_DEFS = [
     'arm.LR': [-10, -30, -30], 'fore.LR': [30, -50, 0], 'hand.LR': 'open',
     'thigh.LR': [0, -8, 4],
   },
+  // ================================================================ In acqua (sea module: floated at the waterline)
+  { id: 'swim', label: 'Nuota', cat: 'water', ground: false,
+    // front crawl, mid-stroke: face down, left arm reaching forward, right arm pulling under the chest
+    root: [-76, 4, 0],
+    spine: [8, 6, 0], neck: [12, 0, 0], head: [16, 18, 0],
+    'arm.L': [-10, -10, -86], 'fore.L': [36, 0, 0], 'hand.L': 'open',
+    'arm.R': [-62, 10, 38], 'fore.R': [-22, 0, 0], 'hand.R': 'open',
+    'thigh.L': [10, 0, 2], 'knee.L': -18, 'foot.L': [-48, 0, 0],
+    'thigh.R': [-8, 0, 2], 'knee.R': -6, 'foot.R': [-48, 0, 0],
+  },
+  { id: 'float_back', label: 'Galleggia', cat: 'water', ground: false,
+    // on the back, arms open on the water, legs relaxed
+    root: [84, 0, 0],
+    spine: [-2, 0, 0], neck: [6, 0, 0], head: [4, 8, 0],
+    'arm.LR': [0, -10, -18], 'fore.LR': [24, 0, 0], 'hand.LR': 'relaxed',
+    'thigh.LR': [2, -6, 9], 'knee.LR': -12, 'foot.LR': [-34, 0, 0],
+  },
+  { id: 'tread', label: 'Sta a galla', cat: 'water', ground: false,
+    // upright, treading water: arms sculling at the sides, legs cycling
+    root: [10, 0, 0],
+    spine: [-4, 0, 0], neck: [4, 0, 0], head: [-4, 0, 0],
+    'arm.LR': [-30, 10, -22], 'fore.LR': [-6, -20, 0], 'hand.LR': 'open',
+    'thigh.L': [44, -8, 6], 'knee.L': -76, 'foot.L': [-30, 0, 0],
+    'thigh.R': [12, -8, 6], 'knee.R': -44, 'foot.R': [-30, 0, 0],
+  },
+  { id: 'dive', label: 'Si immerge', cat: 'water', ground: false,
+    // head-first duck dive: arms stretched ahead, body going down, one leg kicking
+    root: [-138, 0, 0],
+    spine: [-8, 0, 0], neck: [10, 0, 0], head: [8, 0, 0],
+    'clav.LR': [0, 0, -12], 'arm.LR': [-8, -10, -88], 'fore.LR': [38, 0, 0], 'hand.LR': 'open',
+    'thigh.L': [-4, 0, 2], 'knee.L': -8, 'foot.L': [-50, 0, 0],
+    'thigh.R': [26, 0, 2], 'knee.R': -48, 'foot.R': [-50, 0, 0],
+  },
 ];

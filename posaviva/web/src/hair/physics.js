@@ -238,11 +238,13 @@ export class BodyColliders {
       _v.set(0, -1, 0).transformDirection(_m); // world down in rig space
       _mb.multiplyMatrices(_hinv, _m); // world -> head rest space
       _v.transformDirection(_hinv);
-      g[0] = _v.x; g[1] = _v.y; g[2] = _v.z;
+      // under water (sea module: ch.buoyancy) the hair floats upward, more gently, and no floor
+      const k = ch.buoyancy ? -0.6 * Math.min(1, ch.buoyancy) : 1;
+      g[0] = _v.x * k; g[1] = _v.y * k; g[2] = _v.z * k;
       // ground: world y = 0 plane
       const p0 = _p0.set(0, 0, 0).applyMatrix4(_mb);
       const n0 = _v.set(0, 1, 0).transformDirection(_mb);
-      gp[0] = n0.x; gp[1] = n0.y; gp[2] = n0.z; gp[3] = -(n0.x * p0.x + n0.y * p0.y + n0.z * p0.z);
+      gp[0] = n0.x; gp[1] = n0.y; gp[2] = n0.z; gp[3] = ch.buoyancy ? 1e3 : -(n0.x * p0.x + n0.y * p0.y + n0.z * p0.z);
     }
     // body axis
     const chest = _chest;

@@ -81,6 +81,6 @@ export function presetThumb(p) {
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
   const t = p.thumb || { sky: ['#8ab9e6', '#e3eef6'], ground: '#6a8c3d', sil: 'forest' };
-  try { (PAINT[t.sil] || PAINT.forest)(g, t); } catch { /* decorative */ }
+  try { (p.paint || PAINT[t.sil] || PAINT.forest)(g, t); } catch { /* decorative */ }
   return c;
 }

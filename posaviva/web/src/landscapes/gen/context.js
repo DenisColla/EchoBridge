@@ -77,7 +77,7 @@ export class Gen {
     if (r > 0 && !this.isFree(x, z, r, o.free)) return false;
     if (r > 0 && o.reserve !== false) this.occupy(x, z, r * (o.reserveK ?? 1));
     const y = o.y ?? (o.terrain === false ? 0 : this.h(x, z) - (o.sink || 0));
-    this.items.push({ type, params: o.params || null, color: o.color || null, x, y, z, yaw: o.yaw || 0, fit: o.fit || null, lamp: o.lamp || null, tag: o.tag || null, follow: o.y === undefined && o.terrain !== false });
+    this.items.push({ type, params: o.params || null, color: o.color || null, x, y, z, yaw: o.yaw || 0, fit: o.fit || null, lamp: o.lamp || null, tag: o.tag || null, follow: o.y === undefined && o.terrain !== false, tilt: o.tilt || null });
     return true;
   }
 
