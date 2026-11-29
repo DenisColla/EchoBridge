@@ -123,7 +123,7 @@ function patch(src, find, repl, tag) {
 
 const _hooks = new WeakMap();
 /** Adds an onBeforeCompile patch to a material (several hooks run in order). */
-function addHook(material, key, fn) {
+export function addHook(material, key, fn) {
   let list = _hooks.get(material);
   if (!list) {
     list = [];
@@ -710,6 +710,10 @@ class MaterialLibrary extends THREE.EventDispatcher {
     /** mesh -> spec | spec[] */
     this.tracked = new Map();
     this.cache = new Map();
+    /** (mesh, spec) -> spec: run by apply() (see traces/) */
+    this.specFilters = [];
+    /** (material, spec, style): run once when a cached material is created */
+    this.specHooks = [];
     this.textures = {};
     /** extra per-style factories (fn(spec) -> Material, `this` = library) may be registered by modules */
     this.factories = {};
@@ -760,6 +764,8 @@ class MaterialLibrary extends THREE.EventDispatcher {
   }
 
   apply(mesh, spec) {
+    // extensions (traces/): a filter may add per-mesh fields to the spec (kept in the tracked spec)
+    for (const f of this.specFilters) spec = f(mesh, spec) || spec;
     this.tracked.set(mesh, spec);
     mesh.material = this._resolve(spec);
     if (this.cache.size > 320) this._sweep();
@@ -793,7 +799,7 @@ class MaterialLibrary extends THREE.EventDispatcher {
 
   _key(s) {
     const o = {};
-    for (const [k, v] of Object.entries(s)) o[k] = v && v.isTexture ? texId(v) : v;
+    for (const [k, v] of Object.entries(s)) o[k] = v && v.isTexture ? texId(v) : v && v.isTraceSet ? 'tr' + v.id : v;
     return this.style + '|' + JSON.stringify(o);
   }
 
@@ -807,6 +813,8 @@ class MaterialLibrary extends THREE.EventDispatcher {
       m.userData.kind = spec.kind;
       // volume-preserving skinning (active when the PV_DQS define is on, see softskin.js)
       addHook(m, 'pv-dq', dqHook);
+      // extension hooks (traces/): onBeforeCompile patches keyed by spec fields, one program per hook set
+      for (const fn of this.specHooks) fn(m, spec, this.style);
       softSkin.register(m, true);
       // wrinkle normal maps also drive the ink outlines, even in styles that do not shade with them
       if (spec.normalMap) { m.userData.pvNormalMap = spec.normalMap; m.userData.pvNormalScale = vec2Of(spec.normalScale) || new THREE.Vector2(1, 1); }

@@ -103,8 +103,10 @@ export class Prop {
       const parts = this.type.build(this.params);
       // optional per-build material specs: {$specs: {role: spec | (color) => spec}}
       const specs = parts.$specs || null;
+      // optional build facts for other modules (e.g. the bed's mattress for bedding/)
+      this.info = parts.$info || null;
       for (const [role, list] of Object.entries(parts)) {
-        if (role === '$specs') continue;
+        if (role[0] === '$') continue;
         const geo = mergeParts(list);
         if (!geo) continue;
         const mesh = this._addMesh(geo, role);

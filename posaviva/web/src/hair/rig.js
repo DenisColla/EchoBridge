@@ -17,6 +17,7 @@ import { hashStr } from './util.js';
 
 const _inv = new THREE.Matrix4();
 
+const _sv = new THREE.Vector3(), _down = new THREE.Vector3(0, -1, 0), _ray = new THREE.Raycaster();
 /** Re-solve when colliders moved more than this (m, gravity tilt counts ~2 mm per degree). */
 const RESOLVE_THRESHOLD = 0.0025;
 /** settled when the mean point displacement per iteration is below this (m) */
@@ -323,6 +324,7 @@ export class HairRig {
     if (solver.col !== this.colliders) { solver.col = this.colliders; this.poseDirty = true; }
     if (this.poseDirty) {
       this.poseDirty = false;
+      this.colliders.groundY = this._supportY();
       this.colliders.update(false);
       if (this._forceSolve || this._delta() > RESOLVE_THRESHOLD) {
         this._snapshot();
@@ -355,7 +357,33 @@ export class HairRig {
     const n = this.colliders.n * 6;
     for (let i = 0; i < n; i++) d = Math.max(d, Math.abs(sig[i] - last[i]));
     for (let i = n; i < n + 3; i++) d = Math.max(d, Math.abs(sig[i] - last[i]) * 0.12);
+    if (sig.length > n + 3) d = Math.max(d, Math.abs(sig[n + 3] - last[n + 3]));
     return d;
+  }
+
+  /**
+   * Gravity hair: world height of what the hair can rest on under the head (pillow, mattress,
+   * sofa, table, floor). Rays only when the head is tilted (lying, leaning, upside down);
+   * standing hair never reaches the floor.
+   */
+  _supportY() {
+    const app = this.ctl.app, ch = this.ch;
+    const hb = ch.boneByName?.get('head');
+    if (!hb) return 0;
+    hb.updateWorldMatrix(true, false);
+    const c = _sv.set(0, 0.09, 0).applyMatrix4(hb.matrixWorld);
+    const floor = app.landscapes?.heightAt?.(c.x, c.z) ?? 0;
+    const upY = hb.matrixWorld.elements[5] / (Math.hypot(hb.matrixWorld.elements[4], hb.matrixWorld.elements[5], hb.matrixWorld.elements[6]) || 1);
+    if (upY > 0.85 || !app.props?.meshes) return floor;
+    _ray.set(c, _down);
+    _ray.far = Math.max(0.05, c.y - floor + 0.05);
+    let y = floor;
+    for (const hit of _ray.intersectObjects(app.props.meshes, false)) {
+      if (hit.object.userData.prop?.hold) continue; // held objects
+      y = Math.max(y, hit.point.y - 0.005);
+      break;
+    }
+    return Number.isFinite(y) ? y : 0;
   }
 
   _snapshot() {

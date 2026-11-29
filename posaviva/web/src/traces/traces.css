@@ -1,0 +1,8 @@
+.pv-tr-panel .pv-chips { flex-wrap: wrap; }
+.pv-tr-panel .pv-chip { min-height: 44px; }
+.pv-tr-panel .pv-seg-btn { min-height: 44px; padding-left: 4px; padding-right: 4px; }
+.pv-tr-label { font-size: 12px; opacity: .7; margin: 10px 0 4px; }
+.pv-tr-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0; }
+.pv-tr-row .pv-btn { min-height: 44px; }
+.pv-tr-hint { font-size: 12px; opacity: .65; line-height: 1.35; }
+.pv-tr-meta { font-size: 12px; opacity: .7; }
