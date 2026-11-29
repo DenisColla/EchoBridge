@@ -42,6 +42,7 @@ export const CHAPTERS = [
   { id: 'basi', title: 'Primi passi', icon: 'tap' },
   { id: 'personaggi', title: 'Personaggi', icon: 'people' },
   { id: 'posa', title: 'Mettere in posa', icon: 'pose' },
+  { id: 'schizzo', title: 'Schizzo → posa', icon: 'pen' },
   { id: 'regia', title: 'Regia', icon: 'clapper' },
   { id: 'inquadrare', title: 'Inquadrare da vicino', icon: 'zoom' },
   { id: 'aspetto', title: 'Aspetto', icon: 'shirt' },
@@ -1057,6 +1058,68 @@ export const TOPICS = [
   // ================================================================== PLACEHOLDERS
   // Features of the next phases. NOT SHOWN to users (status 'planned'). Fill the steps
   // after checking the feature in the running app, then set status 'live' and a `when`.
+  // ---- Schizzo -> posa (sketch/) and voice hold-to-talk / chooser (voice/choose.js)
+  {
+    id: 'schizzo', chapter: 'schizzo', icon: 'pen', title: 'Dalla matita alla posa',
+    summary: 'Disegna un omino sopra la vista: il personaggio prende la stessa posa.',
+    keywords: 'schizzo disegno omino stick figure gesto linea d\'azione matita s pen disegna la posa',
+    where: ['Posa', 'Posa intera', 'Da schizzo…'],
+    steps: [
+      'Seleziona il personaggio e apri **Posa**: in **Posa intera** tocca **Da schizzo…** (oppure di\' «disegna la posa»).',
+      'Disegna con il dito o con la S Pen: un cerchio per la testa, una linea per il busto, poi braccia e gambe. Va bene anche una sola linea d\'azione.',
+      'Dopo ogni tratto compaiono i punti riconosciuti: pieni = disegnati, vuoti = stimati. Blu = lato sinistro del personaggio, arancio = destro.',
+      'Tocca **Applica**: la posa diventa un solo passo di Annulla. Puoi correggere e applicare di nuovo quante volte vuoi.',
+    ],
+    tips: [
+      '[undo] annulla l\'ultimo tratto, [trash] cancella tutto. Con la S Pen il dito non disegna (appoggia pure il palmo).',
+      'Disegna come se il personaggio fosse visto dalla camera di adesso: la profondità viene stimata dalla lunghezza dei tratti (un braccio corto punta verso di te o lontano).',
+      'Lo schizzo resta salvato con il personaggio: riaprendo **Da schizzo…** ritrovi tratti e punti.',
+    ],
+    when: (env) => !!env.app.sketch,
+    related: ['schizzo-correggi', 'schizzo-claude', 'linea'],
+  },
+  {
+    id: 'schizzo-correggi', chapter: 'schizzo', icon: 'tap', title: 'Correggere punti, vista e profondità',
+    summary: 'Sposta i punti riconosciuti, scegli come è girata la figura e inverti avanti / dietro.',
+    keywords: 'correggi punti gomito ginocchio profilo di spalle avanti dietro inverti sinistra destra appoggia a terra',
+    where: ['Schizzo → posa', 'Correggi punti'],
+    steps: [
+      'Tocca **Correggi punti** e trascina un punto (testa, collo, spalle, gomiti, mani, bacino, anche, ginocchia, piedi): il nome appare sopra il dito.',
+      '**Vista**: Automatica, Di fronte, Di tre quarti, Di profilo o Di spalle. Di spalle scambia sinistra e destra.',
+      '**Avanti / dietro**: inverti la profondità di un braccio, di una gamba o del busto quando il gomito o il ginocchio vanno dalla parte sbagliata.',
+      'Nello stesso menu: **Appoggia a terra** (acceso di solito) e **Scambia sinistra e destra**.',
+      'Tocca **Applica** per vedere il risultato; ogni Applica è un passo di Annulla.',
+    ],
+    when: (env) => !!env.app.sketch,
+    related: ['schizzo', 'schizzo-claude'],
+  },
+  {
+    id: 'schizzo-claude', chapter: 'schizzo', icon: 'sparkle', title: 'Interpreta con Claude (facoltativo)',
+    summary: 'Per schizzi difficili: Claude legge il disegno e propone punti, profondità e un nome della posa.',
+    keywords: 'claude cloud online interpreta ibrida chiave api',
+    where: ['Schizzo → posa', 'Interpreta con Claude'],
+    steps: [
+      'Serve la tua chiave API, la stessa dei comandi vocali: Menu › Impostazioni › **Comandi vocali** › **Ibrida**.',
+      'Disegna, poi tocca **Interpreta con Claude**: i punti vengono sostituiti dalla sua lettura (puoi ancora correggerli).',
+      'Tocca **Applica**. Senza chiave o senza rete tutto resta offline, sul telefono.',
+    ],
+    tips: ['Vengono inviati solo l\'immagine del disegno e la stima dei punti, mai la scena.'],
+    when: (env) => !!env.app.sketch,
+    related: ['schizzo', 'voce'],
+  },
+  {
+    id: 'voce-tieni', chapter: 'basi', icon: 'mic', title: 'Tieni premuto per parlare, e «quale?»',
+    summary: 'Tieni premuto il microfono mentre parli e rilascia per eseguire; se il comando è ambiguo scegli tu.',
+    keywords: 'tieni premuto parla rilascia microfono ambiguo quale lui lei due sedie scegli',
+    steps: [
+      'Tieni premuto il pulsante [mic] in basso a sinistra: il pannello si apre e ti ascolta. Rilascia quando hai finito: il comando parte subito.',
+      'Un tocco breve apre il pannello come sempre.',
+      'Se dici «gira lui verso la finestra» e in scena ci sono due uomini (nessuno selezionato), o «la sedia» con due sedie, compare **Quale intendi?** con i candidati: tocca quello giusto. Chiudendo la scelta il comando non viene eseguito.',
+      'Anche un tocco dove due personaggi si sovrappongono chiede **Chi vuoi selezionare?**.',
+    ],
+    when: (env) => !!env.app.voice,
+    related: ['voce'],
+  },
   {
     id: 'animali-avanzato', chapter: 'personaggi', icon: 'paw', title: 'Animali: novità', status: 'planned',
     summary: 'TODO(animali): estensioni future (il topic "animali" documenta il tool Animali già presente)',
