@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   WATCH, cardsFromHtml, detectVintedChallenge, detectVintedSessionRefresh, favouritesOfCard, findFromCard, jobActive, jobEndsAt, mergeFinds, nextRefreshDelayMs, parseVintedCatalog,
-  homeYield, rankFinds, searchAdviceOf, searchIdeasOf, searchLineOf, searchYields, sourceReport, sourcesFor, toleranceFor, waitMatchOf, yieldVerdictOf,
+  DISCOVERY, discoverySources, discoveryYields, homeYield, rankFinds, searchAdviceOf, searchIdeasOf, searchLineOf, searchYields, sourceReport, sourcesFor, toleranceFor, waitMatchOf, yieldVerdictOf,
 } from '../src/core/index.js'
 
 const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
@@ -270,4 +270,30 @@ test('watch: a comic suggests its author, and the home has its own count (1.21.1
   assert.deepEqual(homeYield(history, [{ fonte: 'home', articoli: 10, da_55: 1, da_70: 0 }]), { articoli: 174, da_55: 9, da_70: 5, lavori: 3 })
   assert.equal(homeYield([{ tipo: 'feed', resa: [{ fonte: 'zerocalcare', articoli: 5, da_55: 0, da_70: 0 }] }]), null)
   assert.equal(homeYield(null), null)
+})
+
+test('watch: discovery reads Vinted\'s categories, and keeps its own count (1.22)', () => {
+  const all = discoverySources('https://www.vinted.it/')
+  assert.equal(all.length, DISCOVERY.CATEGORIES.length)
+  assert.deepEqual(all[0], { key: 'elettronica', label: 'Elettronica', url: 'https://www.vinted.it/catalog/2994-electronics?order=newest_first&price_from=8&currency=EUR' })
+  // Of clothing only shoes and backpacks.
+  assert.deepEqual(all.map((s) => s.label), ['Elettronica', 'Libri e media', 'Hobby e collezionismo', 'Sport', 'Casa', 'Scarpe uomo', 'Scarpe donna', 'Zaini uomo', 'Zaini donna'])
+  assert.deepEqual(discoverySources('https://www.vinted.it', ['casa', 'scarpe_donna', 'zaini_donna', 'boh']).map((s) => s.key), ['elettronica', 'libri', 'hobby', 'sport', 'scarpe_uomo', 'zaini_uomo'])
+  assert.equal(new Set(all.map((s) => s.url)).size, all.length)
+
+  const history = [
+    { tipo: 'scoperta', resa: [{ fonte: 'Elettronica', articoli: 80, da_55: 3, da_70: 1 }, { fonte: 'Casa', articoli: 70, da_55: 0, da_70: 0 }] },
+    { tipo: 'feed', resa: [{ fonte: 'zerocalcare', articoli: 50, da_55: 2, da_70: 0 }, { fonte: 'home', articoli: 100, da_55: 6, da_70: 4 }] },
+    { tipo: 'scoperta', resa: [{ fonte: 'Elettronica', articoli: 40, da_55: 1, da_70: 0 }] },
+  ]
+  const found = discoveryYields(history, [{ fonte: 'Sport', articoli: 12, da_55: 0, da_70: 0 }])
+  assert.deepEqual(found, { elettronica: { articoli: 120, da_55: 4, da_70: 1, lavori: 2 }, casa: { articoli: 70, da_55: 0, da_70: 0, lavori: 1 }, sport: { articoli: 12, da_55: 0, da_70: 0, lavori: 1 } })
+  // The searches followed and the home do not count what discovery read, nor the other way round.
+  assert.deepEqual(Object.keys(searchYields(history)), ['zerocalcare'])
+  assert.deepEqual(homeYield(history), { articoli: 100, da_55: 6, da_70: 4, lavori: 1 })
+  // A category is not a wording to correct.
+  assert.deepEqual(searchLineOf('Elettronica', found.elettronica, { category: true }), { text: '4 da 55 su 120 letti (1 da 70): rende', tone: 'good', verdict: 'buona' })
+  assert.deepEqual(searchLineOf('Casa', found.casa, { category: true }), { text: '0 da 55 su 70 letti: non rende', tone: 'warn', verdict: 'nulla' })
+  assert.deepEqual(searchLineOf('Scarpe uomo', null, { category: true }), { text: 'Mai letta', tone: 'neutral', verdict: null })
+  assert.equal(searchLineOf('Scarpe uomo').tone, 'warn')
 })

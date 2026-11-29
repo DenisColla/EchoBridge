@@ -321,8 +321,55 @@ export function searchYields(history, live = null) {
       out[key] = { articoli: now.articoli + (wtFinite(r.articoli) ? r.articoli : 0), da_55: now.da_55 + (wtFinite(r.da_55) ? r.da_55 : 0), da_70: now.da_70 + (wtFinite(r.da_70) ? r.da_70 : 0), lavori: now.lavori + jobs }
     }
   }
-  for (const h of Array.isArray(history) ? history : []) if (h && h.tipo !== 'hunt') add(h.resa, 1)
+  for (const h of Array.isArray(history) ? history : []) if (h && h.tipo !== 'hunt' && h.tipo !== 'scoperta') add(h.resa, 1)
   add(live, 1)
+  return out
+}
+
+/* ───────── discovery (1.22) ─────────
+ * The home is what Vinted chooses for the account: after a few weeks it shows what the user already looked for.
+ * «Scoperta» reads Vinted's own categories instead, from their newest listing and without the account: what anybody
+ * sees, not chosen on his history. Read on 29 November 2026 from outside any account: each page gives 93–96
+ * articles to the catalogue parser, and the price floor is respected. Many listings are from other countries.
+ */
+export const DISCOVERY = Object.freeze({
+  /** Under this price nothing leaves the margin asked, once fees and shipping are paid. */
+  PRICE_FROM: 8,
+  /** Vinted's categories (the path is its own: id and name). Of clothing only shoes and backpacks, as the user asked. */
+  CATEGORIES: Object.freeze([
+    { key: 'elettronica', path: '2994-electronics', label: 'Elettronica' },
+    { key: 'libri', path: '2309-books-and-media', label: 'Libri e media' },
+    { key: 'hobby', path: '4824-hobbies-and-collectables', label: 'Hobby e collezionismo' },
+    { key: 'sport', path: '4332-sports', label: 'Sport' },
+    { key: 'casa', path: '1918-home', label: 'Casa' },
+    { key: 'scarpe_uomo', path: '1231-shoes', label: 'Scarpe uomo' },
+    { key: 'scarpe_donna', path: '16-shoes', label: 'Scarpe donna' },
+    { key: 'zaini_uomo', path: '246-backpacks', label: 'Zaini uomo' },
+    { key: 'zaini_donna', path: '157-backpacks', label: 'Zaini donna' },
+  ]),
+})
+
+/** The categories «Scoperta» reads in turn, without those the user turned off (`off`: their keys). → [{ key, label, url }] */
+export function discoverySources(origin = 'https://www.vinted.it', off = []) {
+  const base = String(origin).replace(/\/+$/, '')
+  const out = new Set((Array.isArray(off) ? off : []).map(String))
+  return DISCOVERY.CATEGORIES.filter((c) => !out.has(c.key))
+    .map((c) => ({ key: c.key, label: c.label, url: `${base}/catalog/${c.path}?order=newest_first&price_from=${DISCOVERY.PRICE_FROM}&currency=EUR` }))
+}
+
+/** What each category brought, over the «Scoperta» jobs kept and the one running: as searchYields, by label. */
+export function discoveryYields(history, live = null) {
+  const out = {}
+  const add = (rows) => {
+    for (const r of Array.isArray(rows) ? rows : []) {
+      const key = r ? wtKey(r.fonte) : ''
+      if (!key) continue
+      const now = out[key] || { articoli: 0, da_55: 0, da_70: 0, lavori: 0 }
+      out[key] = { articoli: now.articoli + (wtFinite(r.articoli) ? r.articoli : 0), da_55: now.da_55 + (wtFinite(r.da_55) ? r.da_55 : 0), da_70: now.da_70 + (wtFinite(r.da_70) ? r.da_70 : 0), lavori: now.lavori + 1 }
+    }
+  }
+  for (const h of Array.isArray(history) ? history : []) if (h && h.tipo === 'scoperta') add(h.resa)
+  add(live)
   return out
 }
 
@@ -357,15 +404,16 @@ export function yieldVerdictOf(y) {
  * The line under a search followed: what it brought and what to do with it. → { text, tone, verdict } with tone
  * 'good' | 'warn' | 'neutral'. `y`: its entry in searchYields, or nothing when it never ran.
  */
-export function searchLineOf(label, y = null, { showMin = 55, tellMin = 70 } = {}) {
-  const advice = searchAdviceOf(label)
+export function searchLineOf(label, y = null, { showMin = 55, tellMin = 70, category = false } = {}) {
+  // A category of Vinted's is not a wording to correct: only what it brought.
+  const advice = category ? null : searchAdviceOf(label)
   const verdict = yieldVerdictOf(y)
   const count = y && y.articoli ? `${y.da_55} da ${showMin} su ${y.articoli} letti${y.da_70 ? ` (${y.da_70} da ${tellMin})` : ''}` : null
-  if (verdict === 'buona') return { text: `${count}: rende, tienila`, tone: 'good', verdict }
-  if (verdict === 'nulla') return { text: `${count}: non rende. ${advice ? 'Nomina solo un tipo di oggetto: metti marca, autore o modello.' : 'Cambiala, o stringila su un modello.'}`, tone: 'warn', verdict }
+  if (verdict === 'buona') return { text: `${count}: rende${category ? '' : ', tienila'}`, tone: 'good', verdict }
+  if (verdict === 'nulla') return { text: `${count}: non rende${category ? '' : `. ${advice ? 'Nomina solo un tipo di oggetto: metti marca, autore o modello.' : 'Cambiala, o stringila su un modello.'}`}`, tone: 'warn', verdict }
   if (verdict === 'scarsa') return { text: `${count}: rende poco${advice && advice.kind === 'generica' ? ', è troppo generica' : ''}`, tone: 'warn', verdict }
   if (advice) return { text: `${count ? `${count}. ` : ''}${advice.kind === 'generica' ? 'Nomina solo un tipo di oggetto: metti marca, autore o modello.' : 'Molto precisa: pochi annunci nuovi.'}`, tone: 'warn', verdict }
-  return { text: count ? `${count}: ancora poco per dirlo` : 'Mai provata', tone: 'neutral', verdict }
+  return { text: count ? `${count}: ancora poco per dirlo` : category ? 'Mai letta' : 'Mai provata', tone: 'neutral', verdict }
 }
 
 const WT_NO_BRAND = /^(n\.?d\.?|nessun[ao]?|senza marca|altro|non specificat[oa]|sconosciut[oa]|generic[oa]|vari[e]?|-+)$/i

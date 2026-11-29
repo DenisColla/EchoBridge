@@ -171,7 +171,7 @@ export async function readListing(find, { anonymous = false } = {}) {
   return facts ? { ok: true, facts } : { ok: false, reason: 'vuota' }
 }
 
-const EMPTY_PROFILE = { categories: [], words: [], sizes: [], likes: {}, ratings: [] }
+const EMPTY_PROFILE = { categories: [], words: [], sizes: [], likes: {}, ratings: [], discoveryOff: [] }
 const RATINGS_MAX = 300
 const cleanRatings = (list) => (Array.isArray(list) ? list : [])
   .filter((r) => r && typeof r === 'object' && Number.isFinite(r.user) && Number.isFinite(r.system))
@@ -190,6 +190,8 @@ export async function loadProfile() {
           sizes: (Array.isArray(saved.sizes) ? saved.sizes : []).map((w) => String(w).trim()).filter(Boolean).slice(0, 12),
           likes: saved.likes && typeof saved.likes === 'object' ? saved.likes : {},
           ratings: cleanRatings(saved.ratings),
+          // The categories of «Scoperta» the user turned off (1.22).
+          discoveryOff: (Array.isArray(saved.discoveryOff) ? saved.discoveryOff : []).map(String).slice(0, 30),
         }
       : { ...EMPTY_PROFILE }
   } catch {

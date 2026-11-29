@@ -520,7 +520,8 @@ export function interestScore(find, { card = null, ref = null, profile = null, m
   const page = find.page && typeof find.page === 'object' ? find.page : null
   const seller = page ? sellerProfileGuess({ lastSeenDays: itFinite(page.sellerDays) ? page.sellerDays : null, feedbackCount: itFinite(page.reviews) ? page.reviews : null, rating: itFinite(page.rating) ? page.rating : null }) : null
   const v = !seller ? INTEREST.NEUTRAL : seller.id === 'expert' ? 1 : seller.id === 'inactive' ? 0.1 : seller.id === 'quiet' ? 0.4 : seller.id === 'new_seller' ? 0.5 : INTEREST.NEUTRAL
-  const p = match ? (match === 'si' ? 1 : match === 'variante' ? 0.6 : 0.1) : pertinenceOf(find, card, profile)
+  // What «Scoperta» found (`find.open`) is judged on the margin alone: his interests do not push it (1.22).
+  const p = match ? (match === 'si' ? 1 : match === 'variante' ? 0.6 : 0.1) : pertinenceOf(find, card, find.open ? null : profile)
   const reasons = []
   let c = 0.4
   let margin = null

@@ -536,3 +536,15 @@ test('a defect the seller calls slight cuts less, and the author is kept on the 
   assert.equal(cards['1'].defects[0], "lieve piega sull'angolo sinistro in basso, vicino al dorso")
   assert.ok(INTEREST_SCHEMA.properties.items.items.required.includes('autore'))
 })
+
+test('what discovery found is scored without the user\'s interests (1.22)', () => {
+  const profile = { categories: ['fumetti_manga'], words: ['zerocalcare'], sizes: [], likes: { 'cat:fumetti_manga': 3 } }
+  const comic = find(8, { title: 'Zerocalcare - Kobane Calling' })
+  const opts = { card: card('fumetti_manga'), ref: market(20), profile }
+  const mine = interestScore(comic, opts)
+  const open = interestScore({ ...comic, open: true }, opts)
+  assert.ok(mine.parts.pertinenza > open.parts.pertinenza)
+  assert.equal(open.parts.pertinenza, interestScore(comic, { ...opts, profile: null }).parts.pertinenza)
+  // His thumb on that very article still counts.
+  assert.equal(interestScore({ ...comic, open: true, vote: 1 }, opts).parts.pertinenza, 1)
+})

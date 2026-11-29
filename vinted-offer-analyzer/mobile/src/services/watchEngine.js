@@ -168,7 +168,7 @@ const notify = (title, body, link = null) => Promise.resolve().then(() => schedu
 function showStatus() {
   const job = state.job
   if (!core.jobActive(job)) return
-  const title = `${job.kind === 'hunt' ? 'Caccia' : 'Vetrina'} in corso${job.label ? ` · ${String(job.label).slice(0, 40)}` : ''}`
+  const title = `${job.kind === 'hunt' ? 'Caccia' : job.explore ? 'Scoperta' : 'Vetrina'} in corso${job.label ? ` · ${String(job.label).slice(0, 40)}` : ''}`
   const next = job.waiting ? ' · in pausa: apri l\'app' : job.nextAt ? ` · prossima verso le ${clockOf(job.nextAt)}` : ''
   const empty = job.empty ? ` (${job.empty} a vuoto)` : ''
   vintedBridge.showWatchStatus(title, `${job.reads || 0} ${job.reads === 1 ? 'lettura' : 'letture'}${empty} · ${state.finds.length} trovati${next} · fino alle ${clockOf(core.jobEndsAt(job))}`)
@@ -203,7 +203,7 @@ async function endJob(reason) {
   const job = { ...base.job, stopped: reason, stoppedAt: Date.now(), nextAt: null, waiting: null }
   // What this job read, by source: kept for the diary, to see over the days where reading pays.
   const summary = {
-    quando: new Date(job.stoppedAt).toISOString(), tipo: job.kind, cosa: job.label || null, fonti: Array.isArray(job.sources) ? job.sources.map((x) => x.label) : undefined,
+    quando: new Date(job.stoppedAt).toISOString(), tipo: job.explore ? 'scoperta' : job.kind, cosa: job.label || null, fonti: Array.isArray(job.sources) ? job.sources.map((x) => x.label) : undefined,
     ore: Math.round(((job.stoppedAt - job.startedAt) / 3_600_000) * 10) / 10, letture: job.reads || 0, a_vuoto: job.empty || 0, ai_costo_usd: job.aiCost || 0, resa: core.sourceReport(base.finds),
   }
   await set({ ...base, job, history: [...base.history, summary].slice(-HISTORY_MAX) })
@@ -527,16 +527,16 @@ async function judgeNow(source = 'utente') {
 }
 
 /** The page downloaded as it is and read → { ok, via, cards } or { ok: false, via, reason, … } (see readListPage). */
-async function downloadList(url) {
+async function downloadList(url, { anonymous = false } = {}) {
   // The web build has no way to Vinted: what a test hands over stands in for the page (cards, or a refusal).
   let handed = Platform.OS === 'web' && typeof window !== 'undefined' ? window.__ovtWatchCards : null
   // A test of «novità» hands one page for each search: { 'the search': cards }.
   const pages = Platform.OS === 'web' && typeof window !== 'undefined' ? window.__ovtWatchPages : null
-  const mine = pages ? Object.keys(pages).find((k) => url.includes(`search_text=${encodeURIComponent(k)}&`)) : null
+  const mine = pages ? Object.keys(pages).find((k) => url.includes(`search_text=${encodeURIComponent(k)}&`) || url.includes(`/catalog/${k}?`)) : null
   if (mine) handed = pages[mine]
   if (Array.isArray(handed)) return { ok: true, via: 'prova', cards: handed }
   if (handed && handed.reason) return { ok: false, via: 'browser', reason: handed.reason }
-  const dl = await fetchVintedListPage(url)
+  const dl = await fetchVintedListPage(url, { anonymous })
   if (!dl.html) return { ok: false, via: 'scaricata', reason: dl.reason || 'failed' }
   const data = core.parseVintedCatalog(dl.html).items
   if (data.length) return { ok: true, via: 'scaricata', cards: data }
@@ -570,13 +570,13 @@ async function renewSession(url) {
  * with no screen, and the page is downloaded again. With the app in front, a download that gives no list is
  * followed by the in-app browser, which renews the session by itself.
  */
-async function readListPage(url, front) {
+async function readListPage(url, front, { anonymous = false } = {}) {
   const test = Platform.OS === 'web' && typeof window !== 'undefined' && ((window.__ovtWatchCards !== undefined && window.__ovtWatchCards !== null) || Boolean(window.__ovtWatchPages))
-  let got = await downloadList(url)
+  let got = await downloadList(url, { anonymous })
   if (!got.ok && got.reason === 'sessione' && (test || !front || !browserReader)) {
     const { ok, ...rinnovo } = await renewSession(url)
     const first = got
-    if (ok) got = await downloadList(url)
+    if (ok) got = await downloadList(url, { anonymous })
     got = { ...got, rinnovo }
     // Renewed, and the page is still the request to renew: said as it is.
     if (!got.ok && !got.titolo) got.titolo = first.titolo
@@ -609,8 +609,17 @@ async function tick(source = 'timer') {
   const front = AppState.currentState === 'active'
   // «Novità»: one of the user's searches at each reading, in turn.
   const src = Array.isArray(job.sources) && job.sources.length ? job.sources[(job.turn || 0) % job.sources.length] : null
+  // «Scoperta» reads Vinted's categories without the account; if Vinted does not give them so, with it from then on.
+  const open = Boolean(job.explore) && job.anonList !== false
+  let withAccount = false
   let res
-  try { res = await readListPage(src ? src.url : job.url, front) } catch (e) { res = { ok: false, via: null, reason: 'failed', errore: String((e && e.message) || e).slice(0, 120) } }
+  try {
+    res = await readListPage(src ? src.url : job.url, front, { anonymous: open })
+    if (open && !res.ok && res.reason !== 'network' && res.reason !== 'timeout') {
+      const again = await readListPage(src ? src.url : job.url, front)
+      if (again.ok) { res = again; withAccount = true }
+    }
+  } catch (e) { res = { ok: false, via: null, reason: 'failed', errore: String((e && e.message) || e).slice(0, 120) } }
   busySince = 0
   try {
     const now = Date.now()
@@ -622,6 +631,7 @@ async function tick(source = 'timer') {
       sfondo: !front, via: res.via, ms: now - t0, esito: res.ok ? 'ok' : res.reason || 'failed', schede: cards ? cards.length : null,
     }
     if (src) entry.fonte = src.label
+    if (job.explore) entry.senza_account = open && !withAccount && res.via !== 'browser'
     for (const key of ['scaricata', 'stato', 'caratteri', 'titolo', 'errore', 'rinnovo']) if (res[key] !== undefined && res[key] !== null) entry[key] = res[key]
     if (res.diag) entry.pagina = { ...res.diag, sample: cards && cards.length ? undefined : res.diag.sample }
     const log = [...base.log, entry].slice(-LOG_MAX)
@@ -652,9 +662,12 @@ async function tick(source = 'timer') {
         delete back.hidden
         return back
       })
+      // What «Scoperta» found is judged on the margin alone (see interestScore): marked on the article itself.
+      if (job.explore) finds = finds.map((f) => (f.open ? f : { ...f, open: true }))
       entry.nuovi = merged.fresh.length
     }
     const next = { ...base.job, reads: (base.job.reads || 0) + 1, lastReadAt: now, told: base.job.told || [], waiting: null }
+    if (withAccount) next.anonList = false
     if (src) next.turn = ((base.job.turn || 0) + 1) % job.sources.length
     // Readings that read nothing: how many in all, how many in a row, and why the last one did.
     next.empty = (base.job.empty || 0) + (cards ? 0 : 1)
@@ -906,9 +919,9 @@ export const watchEngine = {
     const alarm = vintedBridge.watchAlarmInfo()
     return {
       lavoro: job ? {
-        tipo: job.kind, avviato: iso(job.startedAt), ore: job.hours, letture: job.reads || 0, a_vuoto: job.empty || 0, a_vuoto_di_fila: job.stale || 0, fermato: job.stopped || null, in_attesa: job.waiting || null,
+        tipo: job.explore ? 'scoperta' : job.kind, avviato: iso(job.startedAt), ore: job.hours, letture: job.reads || 0, a_vuoto: job.empty || 0, a_vuoto_di_fila: job.stale || 0, fermato: job.stopped || null, in_attesa: job.waiting || null,
         prezzo_massimo: job.maxPrice ?? null, prossima: iso(job.nextAt), sveglia: job.sveglia ?? null,
-        fonti: Array.isArray(job.sources) ? job.sources.map((x) => x.label) : undefined, senza_account: job.anon ?? null,
+        fonti: Array.isArray(job.sources) ? job.sources.map((x) => x.label) : undefined, senza_account: job.anon ?? null, categorie_senza_account: job.explore ? job.anonList !== false : undefined,
         annunci: (job.pageFails || 0) >= PAGE_FAILS_MAX ? 'non leggibili: non li chiedo più' : (job.pageFails || 0) ? `non letti in ${job.pageFails} letture di fila` : 'letti',
         ai: job.ai || null, ai_dettaglio: job.aiDetail || null, ai_costo_usd: job.aiCost || 0,
       } : null,
@@ -930,9 +943,13 @@ export const watchEngine = {
       })),
       storico: state.history,
       ricerche_seguite: (() => {
-        const live = job && job.kind === 'feed' && Array.isArray(job.sources) && job.sources.length && !job.stopped ? core.sourceReport(finds) : null
+        const live = job && job.kind === 'feed' && !job.explore && Array.isArray(job.sources) && job.sources.length && !job.stopped ? core.sourceReport(finds) : null
         const yields = core.searchYields(state.history, live)
         return (profile && Array.isArray(profile.words) ? profile.words : []).slice(0, core.WATCH.ROTATION_MAX).map((w) => ({ ricerca: w, ...(yields[String(w).replace(/\s+/g, ' ').trim().toLowerCase()] || {}), riga: core.searchLineOf(w, yields[String(w).replace(/\s+/g, ' ').trim().toLowerCase()]).text }))
+      })(),
+      scoperta: (() => {
+        const y = core.discoveryYields(state.history, job && job.explore && !job.stopped ? core.sourceReport(finds) : null)
+        return Object.keys(y).length ? core.DISCOVERY.CATEGORIES.filter((c) => y[c.label.toLowerCase()]).map((c) => ({ categoria: c.label, ...y[c.label.toLowerCase()], riga: core.searchLineOf(c.label, y[c.label.toLowerCase()], { category: true }).text })) : undefined
       })(),
       idee_di_ricerca: core.searchIdeasOf({ finds, waits: state.waits, likes: profile ? profile.likes : null, history: state.history, following: profile && Array.isArray(profile.words) ? profile.words : [] }),
       senza_scheda: finds.filter((f) => !f.card).length,

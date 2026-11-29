@@ -652,7 +652,7 @@ function Main() {
   }, [watchNeedsScreen])
   const startJob = async (job) => {
     await ensureNotificationPermission().catch(() => false)
-    showToast(job.kind === 'hunt' ? 'Avviata: rileggo la ricerca ogni 8–12 minuti.' : Array.isArray(job.sources) && job.sources.length ? 'Avviata: leggo le tue ricerche a rotazione, una ogni 8–12 minuti.' : 'Avviata: leggo la tua home ogni 8–12 minuti.', 4000)
+    showToast(job.kind === 'hunt' ? 'Avviata: rileggo la ricerca ogni 8–12 minuti.' : job.explore ? 'Avviata: leggo le categorie a rotazione, una ogni 8–12 minuti.' : Array.isArray(job.sources) && job.sources.length ? 'Avviata: leggo le tue ricerche a rotazione, una ogni 8–12 minuti.' : 'Avviata: leggo la tua home ogni 8–12 minuti.', 4000)
     watchEngine.startJob(job)
   }
   const startHunt = ({ words, maxPrice, size = null }) => {
@@ -669,6 +669,12 @@ function Main() {
     if (!sources.length) { showToast('Scrivi almeno una ricerca da seguire.', 3000); return }
     await watchEngine.setProfile({ words: sources.map((x) => x.label) })
     startJob({ kind: 'feed', url: sources[0].url, sources, label: 'le tue ricerche', hours: core.WATCH.FEED_HOURS })
+  }
+  /** «Scoperta» (1.22): Vinted's own categories, read in turn from their newest listing and without the account. */
+  const startDiscovery = (off) => {
+    const sources = core.discoverySources(VINTED_ORIGIN, off)
+    if (!sources.length) { showToast('Scegli almeno una categoria.', 3000); return }
+    startJob({ kind: 'feed', explore: true, url: sources[0].url, sources, label: 'scoperta', hours: core.WATCH.FEED_HOURS })
   }
   /** «In attesa»: kept apart and watched; the listing opens so that the user can leave his heart on Vinted. */
   const waitFor = async (find) => {
@@ -696,7 +702,7 @@ function Main() {
   const runFeasibility = async () => {
     if (autoBusy) return
     setAutoBusy(true)
-    const out = { quando: new Date().toISOString(), piattaforma: Platform.OS, versione: '1.21.1', prove: [] }
+    const out = { quando: new Date().toISOString(), piattaforma: Platform.OS, versione: '1.22.0', prove: [] }
     const timed = async (prova, fn) => {
       const t = Date.now()
       let said
@@ -1821,6 +1827,7 @@ function Main() {
               onStartHunt={startHunt}
               onStartFeed={startFeed}
               onStartNews={startNews}
+              onStartDiscovery={startDiscovery}
               onWait={waitFor}
               onUnwait={(id) => watchEngine.unwait(id)}
               onStop={() => watchEngine.stopJob()}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { INTEREST, INTEREST_CATEGORIES, INTEREST_CATEGORY_LABELS, WATCH, formatEuro, jobActive, jobEndsAt, parsePrice, homeYield, rankFinds, searchAdviceOf, searchIdeasOf, searchLineOf, searchYields, sourceReport } from '../../core/index.js'
+import { DISCOVERY, INTEREST, INTEREST_CATEGORIES, INTEREST_CATEGORY_LABELS, WATCH, discoveryYields, formatEuro, jobActive, jobEndsAt, parsePrice, homeYield, rankFinds, searchAdviceOf, searchIdeasOf, searchLineOf, searchYields, sourceReport } from '../../core/index.js'
 import { space, toneColors as toneOf, useTheme } from '../theme.js'
 import { Body, Button, ButtonRow, Card, Chip, Collapsible, Field, InlineAction, SectionLabel } from './ui.js'
 
@@ -9,9 +9,11 @@ const CHOICES = [
   { id: 'news', label: 'Ricerche' },
   { id: 'hunt', label: 'Un articolo' },
   { id: 'home', label: 'Home' },
+  { id: 'explore', label: 'Scoperta' },
 ]
-const isNews = (job) => Boolean(job && job.kind === 'feed' && Array.isArray(job.sources) && job.sources.length)
-const titleOf = (job) => (job.kind === 'hunt' ? `Un articolo${job.label ? ` · ${job.label}` : ''}` : isNews(job) ? 'Le mie ricerche' : 'La mia home')
+const isExplore = (job) => Boolean(job && job.kind === 'feed' && job.explore)
+const isNews = (job) => Boolean(job && job.kind === 'feed' && !job.explore && Array.isArray(job.sources) && job.sources.length)
+const titleOf = (job) => (job.kind === 'hunt' ? `Un articolo${job.label ? ` · ${job.label}` : ''}` : isExplore(job) ? 'Scoperta' : isNews(job) ? 'Le mie ricerche' : 'La mia home')
 const keyOf = (label) => String(label || '').replace(/\s+/g, ' ').trim().toLowerCase()
 const clock = (ms) => new Date(ms).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 const countdown = (ms) => {
@@ -26,6 +28,7 @@ const countdown = (ms) => {
  * - Un articolo (the hunt): a search (typed here, or taken from the page open in the Vinted tab: `draft`) is read
  *   again for 24 hours; the best article within the highest price is proposed, and the user sends the offer.
  * - La mia home: the user's Vinted home is read again for 8 hours and what passed there is ranked.
+ * - Scoperta (1.22): Vinted's own categories, read in turn without the account: what is not chosen on his history.
  * While a job runs its card comes first and the choice is not shown; the details and the tools are folded away.
  * `background` ({ alarm, battery, android }): how Android's alarm clock, which starts the readings with the app in
  * any state, answered for the running job ('exact' | 'inexact' | 'failed' | null), and whether Android leaves the app
@@ -88,9 +91,10 @@ function Ticking({ children }) {
 }
 
 /** A search followed: what it brought so far, and what to do with it. */
-function SearchRow({ label, line, onRemove = null }) {
+function SearchRow({ label, line, onRemove = null, compact = false }) {
   const t = useTheme()
   const color = line.tone === 'neutral' ? t.ink3 : toneOf(t, line.tone).fg
+  if (compact) return <Text numberOfLines={2} style={{ color, fontSize: 12 }}><Text style={{ color: t.ink, fontWeight: '600' }}>{label}</Text> · {line.text}</Text>
   return (
     <View style={[styles.search, { borderColor: t.line }]}>
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -109,7 +113,7 @@ function SearchRow({ label, line, onRemove = null }) {
 /** The scores the user may give with one touch. */
 const RATING_STEPS = [40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
 
-export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFeed, onStop, onOpen, onClearFinds, onFeasibility, onShareLog, busy = false, background = null, onBattery = null, onVote = null, onProfile = null, onJudge = null, onRate = null, onStartNews = null, onWait = null, onUnwait = null }) {
+export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFeed, onStop, onOpen, onClearFinds, onFeasibility, onShareLog, busy = false, background = null, onBattery = null, onVote = null, onProfile = null, onJudge = null, onRate = null, onStartNews = null, onStartDiscovery = null, onWait = null, onUnwait = null }) {
   const t = useTheme()
   const { mode, job, finds, draft, profile } = auto
   const [words, setWords] = useState('')
@@ -133,7 +137,7 @@ export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFee
   const ranked = rankFinds(finds.filter((f) => !Number.isFinite(f.hidden) && !f.waiting), job && job.kind === 'hunt' ? job : null)
   // What to run: his searches unless he chose otherwise; a page handed over by the Vinted tab is one article.
   const [picked, setPicked] = useState(null)
-  const what = draft ? 'hunt' : picked || (mode === 'semi' ? 'hunt' : job && job.kind === 'feed' && !isNews(job) ? 'home' : 'news')
+  const what = draft ? 'hunt' : picked || (mode === 'semi' ? 'hunt' : isExplore(job) ? 'explore' : job && job.kind === 'feed' && !isNews(job) ? 'home' : 'news')
   const pick = (id) => { setPicked(id); onMode(id === 'hunt' ? 'semi' : 'auto') }
   const [details, setDetails] = useState(false)
   // The searches followed are the user's own words (his interests): saved as they change, shown at once.
@@ -150,14 +154,29 @@ export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFee
   // Where reading pays: how many of what each source brought are worth a look — in this job, and in those before.
   const report = sourceReport(finds).filter((r) => r.articoli > 0)
   const news = isNews(job)
+  const explore = isExplore(job)
+  // «Scoperta»: the categories he turned off, saved as they change; what each brought so far.
+  const [offEdit, setOffEdit] = useState(null)
+  const off = offEdit || (profile && Array.isArray(profile.discoveryOff) ? profile.discoveryOff : [])
+  const toggleCategory = (key) => {
+    const next = off.includes(key) ? off.filter((k) => k !== key) : [...off, key]
+    setOffEdit(next)
+    if (onProfile) onProfile({ discoveryOff: next })
+  }
+  const found = discoveryYields(auto.history, explore && !job.stopped ? report : null)
+  const categoryLine = (label) => searchLineOf(label, found[keyOf(label)], { showMin: INTEREST.SHOW_MIN, tellMin: INTEREST.TELL_MIN, category: true })
   const yields = searchYields(auto.history, news && !job.stopped ? report : null)
   // The same count for the home, and for the searches all together: to see which of the two pays.
-  const home = homeYield(auto.history, job && job.kind === 'feed' && !news && !job.stopped ? report : null)
+  const home = homeYield(auto.history, job && job.kind === 'feed' && !news && !explore && !job.stopped ? report : null)
   const allSearches = Object.values(yields).reduce((sum, y) => ({ articoli: sum.articoli + y.articoli, da_55: sum.da_55 + y.da_55, da_70: sum.da_70 + y.da_70 }), { articoli: 0, da_55: 0, da_70: 0 })
+  const allFound = Object.values(found).reduce((sum, y) => ({ articoli: sum.articoli + y.articoli, da_55: sum.da_55 + y.da_55, da_70: sum.da_70 + y.da_70 }), { articoli: 0, da_55: 0, da_70: 0 })
   const tally = (y) => `${y.da_55} da ${INTEREST.SHOW_MIN} su ${y.articoli} letti${y.da_70 ? ` (${y.da_70} da ${INTEREST.TELL_MIN})` : ''}`
   const lineOf = (label) => searchLineOf(label, yields[keyOf(label)], { showMin: INTEREST.SHOW_MIN, tellMin: INTEREST.TELL_MIN })
   const ideas = searchIdeasOf({ finds, waits, likes: profile ? profile.likes : null, history: auto.history, following: searches, tellMin: INTEREST.TELL_MIN })
-  const others = report.filter((r) => !news || !job.sources.some((x) => keyOf(x.label) === keyOf(r.fonte)))
+  const others = report.filter((r) => !(news || explore) || !job.sources.some((x) => keyOf(x.label) === keyOf(r.fonte)))
+  // Where reading pays, side by side: shown as soon as two of the three have been read.
+  const sides = [['ricerche', allSearches], ['home', home], ['scoperta', allFound]].filter(([, y]) => y && y.articoli)
+  const compare = sides.length >= 2 ? <Body small muted>Finora — {sides.map(([name, y]) => `${name}: ${tally(y)}`).join(' · ')}.</Body> : null
   const strong = ranked.filter((f) => f.score && f.score.total >= INTEREST.SHOW_MIN)
   const weak = ranked.length - strong.length
   const shown = (showAll ? ranked : strong).slice(0, 60)
@@ -199,6 +218,7 @@ export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFee
       {alarmNote ? <Body small style={{ color: t.warn, fontWeight: '600' }}>{alarmNote}</Body> : null}
       {running ? batteryNote : null}
       {running && news ? job.sources.map((x) => <SearchRow key={x.label} label={x.label} line={lineOf(x.label)} />) : null}
+      {running && explore ? job.sources.filter((x) => found[keyOf(x.label)]).map((x) => <SearchRow key={x.label} compact label={x.label} line={categoryLine(x.label)} />) : null}
       <ButtonRow>
         {running ? <Button label="Ferma" variant="secondary" small onPress={onStop} /> : null}
         {onJudge && noCard ? <Button label={auto.judging ? 'Valuto…' : `Valuta adesso (${noCard})`} variant={aiNote && aiNote[1] ? 'primary' : 'secondary'} small disabled={Boolean(auto.judging)} onPress={onJudge} /> : null}
@@ -230,7 +250,7 @@ export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFee
           {what === 'news' ? (
             <View style={{ gap: space.sm }}>
               <Body small muted>Per {WATCH.FEED_HOURS} ore leggo le tue ricerche dal più recente, una per volta: un annuncio lo vedi appena pubblicato.</Body>
-              {home && home.articoli && allSearches.articoli ? <Body small muted>Finora le ricerche: {tally(allSearches)}. La home: {tally(home)}.</Body> : null}
+              {compare}
               {followed.map((label) => <SearchRow key={label} label={label} line={lineOf(label)} onRemove={() => change(searches.filter((w) => w !== label))} />)}
               {searches.length > followed.length ? <Body small muted>Seguo le prime {WATCH.ROTATION_MAX}: le altre {searches.length - followed.length} contano solo come interessi.</Body> : null}
               {!followed.length ? <Body small muted>Rende una marca, un autore o un modello: «zerocalcare», «lego star wars», «nintendo switch oled». Un tipo di oggetto («maglia», «dischi») no: non ha un prezzo di rivendita con cui confrontare.</Body> : null}
@@ -272,9 +292,22 @@ export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFee
           {what === 'home' ? (
             <View style={{ gap: space.sm }}>
               <Body small muted>Per {WATCH.FEED_HOURS} ore rileggo la tua home di Vinted: a ogni lettura una decina di articoli scelti da Vinted per te.</Body>
-              {home && home.articoli ? <Body small muted>Finora la home: {tally(home)}{allSearches.articoli ? `. Le ricerche: ${tally(allSearches)}` : ''}.</Body> : null}
+              {compare || (home && home.articoli ? <Body small muted>Finora la home: {tally(home)}.</Body> : null)}
               <ButtonRow>
                 <Button label={`Avvia per ${WATCH.FEED_HOURS} ore`} small disabled={busy} onPress={onStartFeed} />
+              </ButtonRow>
+            </View>
+          ) : null}
+          {what === 'explore' ? (
+            <View style={{ gap: space.sm }}>
+              <Body small muted>Per {WATCH.FEED_HOURS} ore leggo le categorie di Vinted dal più recente, una per volta e senza il tuo account: annunci non scelti sulle tue ricerche, da {DISCOVERY.PRICE_FROM} € in su. Qui i tuoi interessi non spostano il voto.</Body>
+              {compare}
+              <View style={styles.row}>
+                {DISCOVERY.CATEGORIES.map((c) => <Chip key={c.key} compact label={c.label} active={!off.includes(c.key)} onPress={() => toggleCategory(c.key)} />)}
+              </View>
+              {DISCOVERY.CATEGORIES.filter((c) => found[keyOf(c.label)]).map((c) => <SearchRow key={c.key} compact label={c.label} line={categoryLine(c.label)} />)}
+              <ButtonRow>
+                <Button label={`Avvia per ${WATCH.FEED_HOURS} ore`} small disabled={busy || !onStartDiscovery || off.length >= DISCOVERY.CATEGORIES.length} onPress={() => onStartDiscovery(off)} />
               </ButtonRow>
             </View>
           ) : null}
