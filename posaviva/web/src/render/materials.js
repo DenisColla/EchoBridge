@@ -26,6 +26,7 @@ export const STYLES = [
   { id: 'clay', label: 'Manichino' },
   { id: 'toon', label: 'Fumetto' },
   { id: 'lines', label: 'Linee' },
+  { id: 'twotone', label: 'Due toni' },
 ];
 
 const texId = (t) => (t ? t.uuid : null);
@@ -601,6 +602,44 @@ function toonHook(material, cfg) {
 }
 
 /**
+ * "Due toni": two-tone cel shading (notan). The total direct light is measured like the
+ * toon style (relative to the strongest light reaching the point, cast shadows included)
+ * and split ONCE at a threshold into two flat colours, the same for every surface: a
+ * light / shadow value study a comic artist inks over. Global uniforms shared by every
+ * material: threshold, colours and softness change live without recompiling.
+ */
+export const twoTone = {
+  threshold: { value: 0.35 },
+  light: { value: new THREE.Color('#f3efe4') },
+  shadow: { value: new THREE.Color('#3d4150') },
+  soft: { value: 0.012 },
+};
+const twoToneResolve = /* glsl */`
+  {
+    float pvE = dot( pvDirSum, PV_LUM );
+    float pvF = pvKey > 1e-6 ? pvE / pvKey : 0.0;
+    float pvAA = min( fwidth( pvF ) * 0.7, 0.1 ) + pv2Soft;
+    float pvL = smoothstep( pv2T - pvAA, pv2T + pvAA, pvF );
+    reflectedLight.directDiffuse = mix( pv2Shadow, pv2Light, pvL );
+    reflectedLight.indirectDiffuse = vec3( 0.0 );
+    totalEmissiveRadiance = vec3( 0.0 );
+  }
+`;
+function twoToneHook(material, wrap = 0) {
+  material.toneMapped = false;
+  const wrapU = { value: wrap };
+  return addHook(material, 'pv-2tone', (shader) => {
+    Object.assign(shader.uniforms, { pv2T: twoTone.threshold, pv2Light: twoTone.light, pv2Shadow: twoTone.shadow, pv2Soft: twoTone.soft, pvToonWrap: wrapU });
+    const begin = THREE.ShaderChunk.lights_fragment_begin.replace(/(get(?:Point|Spot|Sun|Directional)LightInfo\([^;]*directLight \);)/g, '$1\n\t\tpvC0 = directLight.color;');
+    let fs = shader.fragmentShader;
+    fs = patch(fs, '#include <lights_toon_pars_fragment>', 'uniform float pv2T, pv2Soft, pvToonWrap;\nuniform vec3 pv2Light, pv2Shadow;\n' + toonParsChunk(), '2tone-pars');
+    fs = patch(fs, '#include <lights_fragment_begin>', begin, '2tone-begin');
+    fs = patch(fs, '#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + twoToneResolve, '2tone-resolve');
+    shader.fragmentShader = fs;
+  });
+}
+
+/**
  * Cornea shell of the eyes (kind 'eye' + spec.cornea, a separate mesh made by
  * the face module from the MakeHuman cornea triangles). The eyeball's iris is
  * concave, so a glossy eyeball mirrors the lights upside down (a catchlight
@@ -924,6 +963,17 @@ const defaultFactories = {
     }), TOON_BASE);
     // garments: flat colour with seams, pockets and stitching; fold valleys in the cel shadow
     return isCloth(s) ? clothHook(m, s, 'toon') : m;
+  },
+
+  /** "Due toni": two flat colours split at the light threshold (see twoTone). */
+  twotone(s) {
+    if (s.kind === 'eye' && s.cornea) return corneaMaterial('toon');
+    const cut = !!(s.map && (s.alphaTest || s.transparent));
+    const m = new THREE.MeshToonMaterial({
+      ...common(s, { colors: false }), map: cut ? s.map : null,
+      side: sideOf(s.side, s.kind === 'lashes' ? THREE.DoubleSide : THREE.FrontSide),
+    });
+    return twoToneHook(m, s.kind === 'skin' ? 0.05 : 0);
   },
 
   /**

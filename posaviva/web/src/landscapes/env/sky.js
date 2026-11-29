@@ -152,7 +152,7 @@ export class SkyDome {
   }
 
   setMode(style) {
-    this.uniforms.uMode.value = style === 'clay' ? 1 : style === 'toon' ? 2 : 0;
+    this.uniforms.uMode.value = style === 'clay' ? 1 : style === 'toon' || style === 'twotone' ? 2 : 0;
     this.mesh.visible = style !== 'lines';
   }
 

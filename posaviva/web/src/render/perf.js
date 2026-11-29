@@ -12,6 +12,10 @@
 //    animations); the frame drawn once the image is still has it.
 //  - Thermal / power saving (Android): a hot or battery-saving device gets a lower
 //    base resolution until it recovers.
+//  - Adaptive quality ("Qualità adattiva", on by default): as soon as a gesture really moves
+//    (a drag of more than a few px, an orbit), the resolution drops to ~70% and shadow maps
+//    refresh every 4th frame at most; full quality (and fresh shadows) comes back ~200 ms
+//    after the gesture ends. Independent of the reactive dynamic resolution above.
 //  - Optional FPS meter HUD.
 import { h } from '../ui/kit.js';
 import { pixelRatioFor } from './device.js';
@@ -22,6 +26,9 @@ const STEP = 0.8;
 const MIN_CHANGE_GAP = 350; // ms between resolution changes (each one reallocates buffers)
 const IDLE_RESTORE_MS = 220;
 const MAX_RESTORE_WAIT = 1500; // ms after the gesture ended
+const ADAPT_RESTORE_MS = 200; // adaptive quality: full quality this long after the gesture
+const ADAPT_MOVE_PX = 6;      // a press becomes a gesture past this distance
+const ADAPT_SHADOW_EVERY = 4; // shadow map refresh interval while a gesture changes the scene
 
 export class PerfController {
   constructor(app, shell, pipeline) {
@@ -57,12 +64,25 @@ export class PerfController {
     this._hud = null;
     this._hudTimer = 0;
 
-    const down = (e) => { this._pointers.add(e.pointerId); this._updateInteracting(); };
-    const up = (e) => { this._pointers.delete(e.pointerId); this._updateInteracting(); };
+    // adaptive quality during gestures
+    this.adaptive = true;
+    this.gestureActive = false;
+    this._gScale = 1;
+    this._gTimer = 0;
+    this._gShadowEvery = 1;
+    this._downAt = new Map();
+    const down = (e) => { this._pointers.add(e.pointerId); this._downAt.set(e.pointerId, [e.clientX, e.clientY]); this._updateInteracting(); };
+    const up = (e) => { this._pointers.delete(e.pointerId); this._downAt.delete(e.pointerId); this._updateInteracting(); };
+    window.addEventListener('pointermove', (e) => {
+      if (!this.adaptive || this.gestureActive) return;
+      const p = this._downAt.get(e.pointerId);
+      if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) > ADAPT_MOVE_PX) this._startGesture();
+    }, { capture: true, passive: true });
+    app.controls.addEventListener('change', () => { if (this._controlsActive) this._startGesture(); });
     window.addEventListener('pointerdown', down, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
-    window.addEventListener('blur', () => { this._pointers.clear(); this._updateInteracting(); });
+    window.addEventListener('blur', () => { this._pointers.clear(); this._downAt.clear(); this._updateInteracting(); });
     app.controls.addEventListener('start', () => { this._controlsActive = true; this._updateInteracting(); });
     app.controls.addEventListener('end', () => { this._controlsActive = false; this._updateInteracting(); });
     // window size changes (rotation keeps the area; split screen / free-form windows do not)
@@ -147,8 +167,38 @@ export class PerfController {
 
   get pixelRatio() { return this.app.renderer.getPixelRatio(); }
 
+  /** "Qualità adattiva" on / off (device preference). */
+  setAdaptive(on) {
+    this.adaptive = !!on;
+    if (!on && this.gestureActive) this._endGesture();
+  }
+
+  _startGesture() {
+    if (!this.adaptive || this.gestureActive) return;
+    clearTimeout(this._gTimer); this._gTimer = 0;
+    this.gestureActive = true;
+    const base = this.basePixelRatio;
+    const pr = Math.max(Math.min(base, 0.75), base * 0.7);
+    this._gScale = Math.min(1, pr / base);
+    const app = this.app;
+    this._gShadowEvery = app.shadowEvery || 1;
+    app.shadowEvery = Math.max(this._gShadowEvery, ADAPT_SHADOW_EVERY);
+    this._apply();
+  }
+
+  _endGesture() {
+    clearTimeout(this._gTimer); this._gTimer = 0;
+    if (!this.gestureActive) return;
+    this.gestureActive = false;
+    this._gScale = 1;
+    const app = this.app;
+    if (app.shadowEvery === Math.max(this._gShadowEvery, ADAPT_SHADOW_EVERY)) app.shadowEvery = this._gShadowEvery;
+    app.refreshShadows?.();
+    this._apply();
+  }
+
   _apply() {
-    const pr = Math.round(this.basePixelRatio * this.scale * 100) / 100;
+    const pr = Math.round(this.basePixelRatio * this.scale * this._gScale * 100) / 100;
     if (Math.abs(this.app.renderer.getPixelRatio() - pr) > 1e-3) this.app.renderer.setPixelRatio(pr);
     // resolution / AO only: the scene (and its shadow maps) did not change
     if (this.app.invalidateView) this.app.invalidateView(); else this.app.invalidate();
@@ -162,7 +212,11 @@ export class PerfController {
       clearTimeout(this._restoreTimer); this._restoreTimer = 0; this._last = 0;
       // 'rest': no AO from the first frame of a gesture
       if (this.aoMode === 'rest' && this.pipeline.opts.ao) this._holdRestAO();
-    } else { this._releasedAt = performance.now(); this._scheduleRestore(); }
+      clearTimeout(this._gTimer); this._gTimer = 0;
+    } else {
+      this._releasedAt = performance.now(); this._scheduleRestore();
+      if (this.gestureActive) { clearTimeout(this._gTimer); this._gTimer = setTimeout(() => { if (!this.interacting) this._endGesture(); }, ADAPT_RESTORE_MS); }
+    }
   }
 
   /** Arms (once) the timer that restores full quality after the interaction ended. */
