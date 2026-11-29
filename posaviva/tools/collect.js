@@ -234,8 +234,10 @@ module.exports = async (page, shot, log = console.log) => {
       ['dialogue', async () => { const D = window.__pv.app.direction, [a, b] = D.pair(); await D.dialogue.linkPair(a, b); await D.dialogue.start(a, b); }],
       ['interactions', async () => { const D = window.__pv.app.direction, [a, b] = D.pair(); await D.gestures.perform('porgi', a, b); }],
       ['interactions', async () => { const { app } = window.__pv, D = app.direction, [a, b] = D.pair(); const p = app.props.add('libro', { near: a, select: false }); await D.gestures.perform('passa', a, b, { prop: p }); }],
-      ['acting', async () => { const D = window.__pv.app.direction, [a] = D.pair(); await D.acting.play('think', a); }],
-      ['blocking', async () => { const D = window.__pv.app.direction; D.marks.add(0, 1.2); D.marks.add(1, 1.2); }],
+      // (a beat tapped in the panel, as a user does: the Tre varianti row follows it)
+      ['acting', async () => { const D = window.__pv.app.direction; D.openSection('acting'); await new Promise((r) => setTimeout(r, 600)); [...document.querySelectorAll('.pv-dir-acting-beat')].find((b) => b.getAttribute('aria-label') === 'Pensieroso')?.click(); await new Promise((r) => setTimeout(r, 2500)); }],
+      // (a mark with a facing: its menu also offers Verso gli altri)
+      ['blocking', async () => { const D = window.__pv.app.direction; D.marks.add(0, 1.2, { yaw: 0 }); D.marks.add(1, 1.2); }],
       ['shots', async () => { await window.__pv.app.direction.shots.shoot('campo', { animate: false, toast: false }); }],
     ];
     for (const [id, fn] of acts) {
@@ -313,7 +315,10 @@ module.exports = async (page, shot, log = console.log) => {
     // the window of the room (its light controls) and a held object (Posa a terra, Cambia mano)
     const win = await ev((id) => { const { app } = window.__pv; const p = app.props.props.find((q) => q.id === id); const b = p.worldBox(new window.__pv.THREE.Box3()); return JSON.stringify({ point: { x: 0, y: 1.4, z: b.min.z + 0.05 } }); }, made.room);
     await ev(([id, at, o]) => { const { app, THREE } = window.__pv; const p = app.props.props.find((q) => q.id === id); const q = JSON.parse(o).point; app.objectActions.openMenu(p, { x: at.x, y: at.y, point: new THREE.Vector3(q.x, q.y, q.z) }); }, [made.room, at, win]);
-    await wait(600); await grab('#pv-layers'); await escAll();
+    await wait(600); await grab('#pv-layers');
+    // the room's own actions are folded under Azioni… (Luce ambientale…)
+    if (await click('#pv-layers .pv-modal:not(.leaving) .pv-menu-item:has-text("Azioni")', 600)) await grab('#pv-layers');
+    await escAll();
     await ev(async (id) => { const { app } = window.__pv; const p = app.props.props.find((q) => q.id === id); app.modules.ui.addCharacter?.('m_normal'); await app.objectActions.take(app.characters[0], p); }, made.vase); await wait(800);
     await menu('vase'); await escAll();
     // an animal (Accarezza, Inginocchiati accanto)
