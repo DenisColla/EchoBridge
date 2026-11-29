@@ -72,6 +72,7 @@ export const ROLES = {
   dark: () => ({ kind: 'prop', color: '#2a2724', roughness: 0.55 }),
   leather: () => ({ kind: 'prop', color: '#4a2f20', roughness: 0.5 }),
   linen: () => ({ kind: 'prop', color: '#ebe8e1', roughness: 0.94, sheen: 0.5 }),
+  pillow: () => ({ kind: 'prop', color: '#f1ece3', roughness: 0.93, sheen: 0.5 }),
   blanket: () => ({ kind: 'prop', color: '#8ea2b7', roughness: 0.94, sheen: 0.6 }),
   trim: () => ({ kind: 'prop', color: '#f0ede6', roughness: 0.5 }),
   paper: () => ({ kind: 'prop', color: '#eee6d2', roughness: 0.95 }),

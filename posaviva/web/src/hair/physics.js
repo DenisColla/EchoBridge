@@ -183,7 +183,9 @@ export class BodyColliders {
     this.down = new Float32Array([0, -1, 0]);
     /** body front (chest +Z) in head space: strands slide off shoulders towards +-front */
     this.front = new Float32Array([0, 0, 1]);
-    this.sig = new Float32Array(this.n * 6 + 3);
+    this.sig = new Float32Array(this.n * 6 + 4);
+    /** world height of the surface under the head (floor, pillow, mattress): set by the rig before update() */
+    this.groundY = 0;
     /** outward normal of the last contact reported by push() */
     this.hitN = new Float32Array(3);
     this._chestRest = J('spine01').toArray();
@@ -240,7 +242,7 @@ export class BodyColliders {
       _v.transformDirection(_hinv);
       g[0] = _v.x; g[1] = _v.y; g[2] = _v.z;
       // ground: world y = 0 plane
-      const p0 = _p0.set(0, 0, 0).applyMatrix4(_mb);
+      const p0 = _p0.set(0, this.groundY, 0).applyMatrix4(_mb);
       const n0 = _v.set(0, 1, 0).transformDirection(_mb);
       gp[0] = n0.x; gp[1] = n0.y; gp[2] = n0.z; gp[3] = -(n0.x * p0.x + n0.y * p0.y + n0.z * p0.z);
     }
@@ -271,6 +273,9 @@ export class BodyColliders {
       if (d > change) change = d;
       sig[this.n * 6 + k] = g[k];
     }
+    const dgy = Math.abs(this.groundY - sig[this.n * 6 + 3]);
+    if (dgy > change) change = dgy;
+    sig[this.n * 6 + 3] = this.groundY;
     return change;
   }
 
@@ -405,6 +410,9 @@ export class GuideSolver {
   iterate(n) {
     const { cur, rest, seg, col, map } = this;
     const g = col.gravity, gs = this.gStep;
+    // gravity hair: lying, leaning or upside down, the styled shape gives way to gravity
+    // (g is world down in head space: -g[1] = 1 standing upright)
+    const up = -g[1], shapeK = up >= 0.8 ? 1 : up <= 0.1 ? 0.12 : 0.12 + (0.88 * (up - 0.1)) / 0.7;
     const tmp = this._t, contact = this.contact, cn = this.cn, mu = this.mu;
     let maxMove = 0;
     let sum = 0, cnt = 0;
@@ -417,7 +425,7 @@ export class GuideSolver {
           const o = (s0 + k) * 3;
           const ox = cur[o], oy = cur[o + 1], oz = cur[o + 2];
           // gravity + pull towards the styled rest shape
-          const w = shape[k];
+          const w = shape[k] * shapeK;
           let gx = g[0] * gs, gy = g[1] * gs, gz = g[2] * gs;
           if (contact[s0 + k] === 1) {
             // friction cone: resting hair only slides where the surface is steep enough

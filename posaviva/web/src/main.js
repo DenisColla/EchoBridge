@@ -26,6 +26,9 @@ const MODULES = [
   ['animals', () => import('./animals/index.js')],
   ['landscapes', () => import('./landscapes/index.js')],
   ['projects', () => import('./projects/index.js')],
+  // traces on skin / garments (after clothing) and draped bedding (after props)
+  ['traces', () => import('./traces/index.js')],
+  ['bedding', () => import('./bedding/index.js')],
   // Regia (direction between characters): after the content modules it directs, before voice
   ['direction', () => import('./direction/index.js')],
   ['voice', () => import('./voice/index.js')],

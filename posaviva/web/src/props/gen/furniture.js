@@ -194,10 +194,32 @@ export function letto(p) {
   const top = MT + 0.22;
   add(parts, 'linen', boxOn(W, 0.22, L, { y: MT, r: 0.06 }));
   const two = W >= 1.3, pw = two ? (W - 0.16) / 2 : Math.min(0.7, W - 0.2);
+  // draped bedding (bedding/ module): soft pillows it can dent, the cover is its own mesh
+  if (dynamicCover(p)) {
+    for (const x of two ? [-(pw / 2 + 0.03), pw / 2 + 0.03] : [0]) add(parts, 'pillow', pillowGeo(pw, 0.4, 0.13, { x, y: top + 0.065, z: -L / 2 + 0.27 }));
+    parts.$info = { W, L, top, mattress: 0.22 };
+    return parts;
+  }
   for (const x of two ? [-(pw / 2 + 0.03), pw / 2 + 0.03] : [0]) add(parts, 'linen', box(pw, 0.13, 0.4, { x: x + r.range(-0.02, 0.02), y: top + 0.05, z: -L / 2 + 0.27, rx: -8, ry: r.range(-4, 4), r: 0.06 }));
   const made = p.made !== false;
   add(parts, 'blanketD', drapedBlanket(W, L, top, made ? 0.26 : 0.18, r, made ? 0 : 0.8 + r() * 0.2, made ? 0.3 : r.range(0.3, 0.45)));
   return parts;
+}
+
+/** true when the bed's cover is draped at runtime by the bedding module (param 'cover' not 'fissa') */
+export function dynamicCover(p) { return (p.model || 'moderno') !== 'castello' && p.cover !== 'fissa'; }
+
+/** Soft pillow: a squashed superellipsoid, dense enough on top to take a head dent. */
+export function pillowGeo(w, d, h, { x = 0, y = 0, z = 0 } = {}) {
+  const g = new THREE.SphereGeometry(1, 40, 24);
+  const p = g.attributes.position;
+  const sp = (a, k) => Math.sign(a) * Math.pow(Math.abs(a), k);
+  for (let i = 0; i < p.count; i++) {
+    const a = sp(p.getX(i), 0.45), b = sp(p.getZ(i), 0.5), e = Math.max(Math.abs(a), Math.abs(b));
+    p.setXYZ(i, x + (a * w) / 2, y + (sp(p.getY(i), 0.8) * h) / 2 * (1 - 0.3 * e * e), z + (b * d) / 2);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 function futon(p, r) {
@@ -205,6 +227,11 @@ function futon(p, r) {
   add(parts, 'woodLight', boxOn(W + 0.3, 0.03, L + 0.3, { r: 0.006 }));
   add(parts, 'linen', boxOn(W, 0.14, L, { y: 0.03, r: 0.05 }));
   const two = W >= 1.3, pw = two ? (W - 0.16) / 2 : Math.min(0.7, W - 0.2);
+  if (dynamicCover(p)) {
+    for (const x of two ? [-(pw / 2 + 0.03), pw / 2 + 0.03] : [0]) add(parts, 'pillow', pillowGeo(pw, 0.38, 0.11, { x, y: 0.225, z: -L / 2 + 0.25 }));
+    parts.$info = { W, L, top: 0.17, mattress: 0.14 };
+    return parts;
+  }
   for (const x of two ? [-(pw / 2 + 0.03), pw / 2 + 0.03] : [0]) add(parts, 'linen', box(pw, 0.11, 0.38, { x, y: 0.22, z: -L / 2 + 0.25, rx: -6, r: 0.05 }));
   add(parts, 'blanketD', drapedBlanket(W, L, 0.17, 0.12, r, p.made === false ? 0.8 : 0, 0.3));
   return parts;
@@ -414,5 +441,8 @@ export const DIVANO_PARAMS = [
 ];
 export const LETTO_PARAMS = [
   seg('model', 'Modello', [['moderno', 'Moderno'], ['imbottito', 'Imbottito'], ['ferro', 'In ferro'], ['castello', 'A castello'], ['baldacchino', 'Baldacchino'], ['futon', 'Futon']], 'moderno'), flag('made', 'Rifatto', true), seed(1),
+  seg('cover', 'Coperte', [['coperta', 'Coperta'], ['piumone', 'Piumone'], ['lenzuolo', 'Lenzuolo'], ['nessuna', 'Nessuna'], ['fissa', 'Classica']], 'coperta'),
+  seg('coverTo', 'Coperta fino a', [['piedi', 'Piedi'], ['vita', 'Vita'], ['petto', 'Petto'], ['spalle', 'Spalle']], 'petto'),
+  flag('tuck', 'Rimbocca', false),
 ];
 export { merge };
