@@ -30,6 +30,8 @@ const MODULES = [
   ['direction', () => import('./direction/index.js')],
   // Sequenza di vignette (filmstrip of panels, balloons, continuity): after Regia (voice hooks)
   ['sequence', () => import('./sequence/index.js')],
+  // Schizzo -> posa (sketch pad, offline recognizer + lift); registers its voice hook on direction
+  ['sketch', () => import('./sketch/index.js')],
   ['voice', () => import('./voice/index.js')],
 ];
 

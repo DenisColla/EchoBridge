@@ -757,21 +757,22 @@ function resolveTarget(n, ctx, { plural = false } = {}) {
   if (n.kind === 'person') {
     const chars = (scene.characters || []).filter((c) => !n.sex || c.sex === n.sex);
     if (!chars.length) return null;
-    const pick = pickOrdinal(chars, n.ord, scene.selected?.kind === 'character' ? scene.selected.id : null);
-    return { kind: 'character', id: pick.id, type: pick.sex, ...(plural && n.det?.pl ? { all: true } : {}) };
+    const sid = scene.selected?.kind === 'character' ? scene.selected.id : null;
+    const pick = pickOrdinal(chars, n.ord, sid);
+    return { kind: 'character', id: pick.id, type: pick.sex, ...(plural && n.det?.pl ? { all: true } : {}), ...(isGuess(chars, n.ord, sid) ? { guess: true } : {}) };
   }
   if (n.kind === 'animal') {
     const list = (scene.animals || []).filter((a) => a.species === n.species || (n.speciesGroup && a.species.startsWith(n.speciesGroup)));
     if (!list.length) return null;
     const pick = pickOrdinal(list, n.ord, null);
-    return { kind: 'animal', id: pick.id, type: pick.species, ...(plural && n.det?.pl ? { all: true } : {}) };
+    return { kind: 'animal', id: pick.id, type: pick.species, ...(plural && n.det?.pl ? { all: true } : {}), ...(isGuess(list, n.ord, null) ? { guess: true } : {}) };
   }
   if (n.kind === 'prop') {
     const ids = propIds(n, ctx);
     const match = (scene.props || []).filter((p) => ids.has(p.type) || stem(norm(p.label).split(/\s+/)[0]) === n.head);
     if (match.length) {
       const pick = pickOrdinal(match, n.ord, null);
-      return { kind: 'prop', id: pick.id, type: pick.type, query: n.word, ...(plural && n.det?.pl ? { all: true } : {}) };
+      return { kind: 'prop', id: pick.id, type: pick.type, query: n.word, ...(plural && n.det?.pl ? { all: true } : {}), ...(isGuess(match, n.ord, null) ? { guess: true } : {}) };
     }
     // a prop of a room created by this command ("voglio una cucina, metti il tavolo al centro")
     if (ctx.roomPlanned) {
@@ -790,6 +791,10 @@ function sameThing(a, b) {
   if (a.kind === 'animal') return a.species === b.species || (b.speciesGroup && a.species?.startsWith(b.speciesGroup));
   if (a.kind === 'prop') return a.head === b.head;
   return false;
+}
+/** true when pickOrdinal had to guess: several matches, no ordinal, no preferred one among them */
+function isGuess(list, ord, preferId) {
+  return list.length > 1 && !(ord === -1 || ord > 0) && !list.some((x) => x.id === preferId);
 }
 function pickOrdinal(list, ord, preferId) {
   if (ord === -1) return list[list.length - 1];

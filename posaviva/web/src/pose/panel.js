@@ -229,7 +229,9 @@ export function registerPoseTool(ctx) {
         app.projects.openSaveSheet({ type: 'pose', character: ch })?.catch?.((e) => { console.error(e); toast('Salvataggio non riuscito', { kind: 'error' }); });
       } });
       savePoseBtn.classList.add('pv-pose-save');
-      const poseSection = section('Posa intera', [h('div', { class: 'pv-pose-actions wrap' }, mirrorPoseBtn, copyBtn, savePoseBtn, resetPoseBtn)]);
+      // Schizzo -> posa (sketch/index.js): draw a stick figure, the pose follows it
+      const sketchBtn = button({ label: 'Da schizzo…', icon: 'pen', small: true, onClick: () => { const ch = app.selection.character; if (!ch) return; haptic('tick'); app.sketch?.open(ch); } });
+      const poseSection = section('Posa intera', [h('div', { class: 'pv-pose-actions wrap' }, sketchBtn, mirrorPoseBtn, copyBtn, savePoseBtn, resetPoseBtn)]);
       async function copyMenu(anchor) {
         const src = app.selection.character;
         if (!src) return;

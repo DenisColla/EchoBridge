@@ -68,6 +68,7 @@ export function normalizePlan(plan, cat = {}) {
     if (num(t.ordinal) !== undefined) o.ordinal = Math.round(t.ordinal);
     if (t.all === true) o.all = true;
     if (t.g === 'f' || t.g === 'm') o.g = t.g;
+    if (t.guess === true) o.guess = true; // several matched and none was selected (voice/choose.js asks)
     return o;
   };
   const place = (p) => {

@@ -123,3 +123,5 @@ html.pv-tablet .pv-vc-line { font-size: 15px; }
 html.pv-tablet .pv-vc-chiprow { flex-direction: column; overflow: visible; gap: 6px; }
 html.pv-tablet .pv-vc-chip { max-width: none; width: 100%; min-height: 46px; font-size: 14px; border-radius: 14px; padding: 9px 14px; }
 html.pv-tablet .pv-vc-histitem { min-height: 48px; font-size: 15px; }
+/* hold-to-talk (H30): the button grows while it listens */
+.pv-vc-fab.holding { transform: scale(1.18); background: var(--accent, #7c5cff); box-shadow: 0 0 0 8px rgba(124, 92, 255, .25); }

@@ -18,6 +18,7 @@
 // }
 import './voice.css';
 import { VoiceUI } from './ui.js';
+import { installTapChooser, disambiguate } from './choose.js';
 
 export function create(app, shell) {
   let engineP = null;
@@ -26,6 +27,8 @@ export function create(app, shell) {
     return engineP;
   };
   const ui = new VoiceUI({ app, shell, getEngine });
+  // a tap where two characters overlap (none selected) asks which one (H30)
+  installTapChooser(app);
   // the vocabulary is built in idle time after start-up, so the first command is immediate
   app.addEventListener('ready', () => {
     const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
@@ -44,6 +47,8 @@ export function create(app, shell) {
     close: () => ui.close(),
     openSettings: () => ui.openSettings(),
     engine: getEngine,
+    /** asks for the ambiguous targets of a plan (chooser); false = dismissed */
+    disambiguate: async (plan) => disambiguate(app, await getEngine(), plan),
     speech: ui.speech,
     ui,
   };
