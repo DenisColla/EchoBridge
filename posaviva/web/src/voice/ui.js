@@ -7,6 +7,7 @@
 import { h, icon, toast, haptic, modal, segmented, button, confirmDialog } from '../ui/kit.js';
 import { Speech } from './speech.js';
 import { loadSettings, saveSettings, loadHistory, pushHistory, clearHistory } from './settings.js';
+import { disambiguate } from './choose.js';
 
 const SVG = {
   mic: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>',
@@ -53,7 +54,37 @@ export class VoiceUI {
   // ------------------------------------------------------------------ DOM
   _build() {
     const fab = h('button', { type: 'button', class: 'pv-vc-fab', title: 'Comandi vocali', 'aria-label': 'Comandi vocali' }, svg('mic'));
-    fab.addEventListener('click', () => { haptic('tick'); this.open({ listen: this.speech.available }); });
+    // tap: opens the panel (and listens); hold (H30): listens while pressed, runs on release
+    let holdT = null, holding = false, swallow = false;
+    const end = (cancel) => {
+      clearTimeout(holdT); holdT = null;
+      window.removeEventListener('pointerup', onUp, true); window.removeEventListener('pointercancel', onCancel, true);
+      if (!holding) return;
+      holding = false; fab.classList.remove('holding'); this.panel.classList.remove('hold');
+      if (this.isOpen) fab.classList.add('hidden');
+      if (this.speech.listening) { if (cancel) this.speech.cancel(); else { this.speech.stop(); this._status('Un attimo…'); } }
+    };
+    const onUp = () => end(false), onCancel = () => end(true);
+    fab.addEventListener('pointerdown', (e) => {
+      if (e.button > 0 || !this.speech.available || this.busy) return;
+      swallow = false;
+      clearTimeout(holdT);
+      window.addEventListener('pointerup', onUp, true); window.addEventListener('pointercancel', onCancel, true);
+      holdT = setTimeout(() => {
+        holding = true; swallow = true;
+        haptic('light');
+        fab.classList.add('holding');
+        this.open({ listen: true, keepFab: true });
+        this.panel.classList.add('hold');
+        this._status('Parla… rilascia per eseguire');
+      }, 300);
+    });
+    fab.addEventListener('contextmenu', (e) => e.preventDefault());
+    fab.addEventListener('click', () => {
+      if (swallow) { swallow = false; return; }
+      haptic('tick'); this.open({ listen: this.speech.available });
+    });
+    this.holdToTalk = { get holding() { return holding; }, end };
     this.fab = fab;
     this.shell.overlay.append(h('div', { class: 'pv-vc-fabwrap' }, fab));
 
@@ -125,11 +156,12 @@ export class VoiceUI {
   }
 
   // ------------------------------------------------------------------ open / close
-  open({ listen = false } = {}) {
+  open({ listen = false, keepFab = false } = {}) {
     if (!this.isOpen) {
       if (this.shell.panelOpen) this.shell.closePanel();
       this.panel.classList.add('open');
-      this.fab.classList.add('hidden');
+      // (a hold-to-talk keeps the button under the finger until it lifts)
+      if (!keepFab) this.fab.classList.add('hidden');
       // tablets: docked in the side-panel slot (voice.css); the shell makes room for it
       this.shell.setDock?.('voice', this.panel);
       this._popBack = this.app.pushBackHandler(() => { this.close(); return true; });
@@ -217,6 +249,15 @@ export class VoiceUI {
       this._abort = null;
       this._status('Sto eseguendo…');
       let res = { done: [], failed: [], undoIndex: null };
+      // an ambiguous "lui" / "la sedia": the user picks among the candidates (H30)
+      if (u.plan.actions.length && !u.plan.objectAction && !u.plan.direction) {
+        this._status('Quale intendi?');
+        if (!(await disambiguate(this.app, eng, u.plan))) {
+          this._status('Comando annullato', 'warn');
+          return { text, cancelled: true, done: [], failed: [], unknown: [] };
+        }
+        this._status('Sto eseguendo…');
+      }
       if (u.plan.actions.length) res = await eng.run(u.plan);
       out = { text, source: u.source, note: u.note, plan: u.plan, ...res, unknown: u.plan.unknown };
       this.lastUndo = res.undoIndex;

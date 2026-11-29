@@ -28,6 +28,8 @@ const MODULES = [
   ['projects', () => import('./projects/index.js')],
   // Regia (direction between characters): after the content modules it directs, before voice
   ['direction', () => import('./direction/index.js')],
+  // Schizzo -> posa (sketch pad, offline recognizer + lift); registers its voice hook on direction
+  ['sketch', () => import('./sketch/index.js')],
   ['voice', () => import('./voice/index.js')],
 ];
 

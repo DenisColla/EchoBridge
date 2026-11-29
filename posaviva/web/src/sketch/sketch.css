@@ -1,0 +1,31 @@
+/* Schizzo -> posa: drawing pad over the 3D view */
+.pv-sk { position: fixed; inset: 0; z-index: 50; display: none; background: rgba(250, 249, 246, .62); touch-action: none; user-select: none; -webkit-user-select: none; }
+.pv-sk.open { display: block; }
+.pv-sk-cv { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.pv-sk.editing .pv-sk-cv { cursor: grab; }
+.pv-sk-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: flex-start; gap: 8px;
+  padding: calc(var(--safe-top, 0px) + 8px) calc(var(--safe-right, 0px) + 8px) 8px calc(var(--safe-left, 0px) + 14px); pointer-events: none; }
+.pv-sk-head { flex: 1; min-width: 0; padding-top: 4px; }
+.pv-sk-title { font-weight: 700; font-size: 16px; color: #1d1d24; }
+.pv-sk-status { font-size: 13px; color: #4b4d57; margin-top: 2px; line-height: 1.3; }
+.pv-sk-x { pointer-events: auto; width: 44px; height: 44px; border-radius: 50%; background: rgba(20, 22, 28, .82); color: #fff; border: 0; display: grid; place-items: center; }
+.pv-sk-hint { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(80vw, 360px); text-align: center; font-size: 15px; line-height: 1.45;
+  color: #555864; pointer-events: none; display: none; }
+.pv-sk.empty .pv-sk-hint { display: block; }
+.pv-sk-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  padding: 8px calc(var(--safe-right, 0px) + 8px) calc(var(--safe-bottom, 0px) + 8px) calc(var(--safe-left, 0px) + 8px);
+  background: rgba(20, 22, 28, .9); box-shadow: 0 -4px 18px rgba(0, 0, 0, .18); }
+.pv-sk-bar .pv-seg { flex: 0 1 auto; }
+.pv-sk-bar .pv-seg-btn { min-height: 44px; }
+.pv-sk-btn { min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .08);
+  color: #f2f2f5; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.pv-sk-btn.icon { padding: 0; width: 44px; }
+.pv-sk-btn.primary { background: var(--accent, #7c5cff); border-color: transparent; color: #fff; padding: 0 16px; }
+.pv-sk-btn:disabled { opacity: .45; }
+.pv-sk-btn.cloud.nokey { opacity: .6; }
+.pv-sk.busy .pv-sk-btn.cloud { background: rgba(124, 92, 255, .35); }
+.pv-sk-btn:active { transform: scale(.97); }
+@media (max-width: 440px) {
+  .pv-sk-btn { padding: 0 10px; font-size: 13px; }
+  .pv-sk-bar .pv-seg-btn { padding: 0 10px; }
+}

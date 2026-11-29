@@ -535,6 +535,13 @@ export function create(app, shell) {
       return true;
     },
     pick: (ndc) => picker.pick(ndc),
+    /** every character under a view point, nearest first: [{character, point, distance, bone}] (tap disambiguation) */
+    pickAll(ndc) {
+      app.camera.updateMatrixWorld();
+      picker.raycaster.setFromCamera(ndc, app.camera);
+      const ray = picker.raycaster.ray.clone();
+      return app.characters.map((c) => picker.rayHit(c, ray)).filter(Boolean).sort((a, b) => a.distance - b.distance);
+    },
     /** Linea d'azione: bends the character to a stroke (client px points) and records an undo step */
     drawLine: (ch, pts) => ctx.applyStroke(ch, pts),
     /** the ActionLine solver ({fit, chain, bodyLine, last, clear}) */
