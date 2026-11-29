@@ -7,6 +7,7 @@ import { SkyDome } from './sky.js';
 import { Terrain } from './terrain.js';
 import { buildScatter, facadeTextures } from './vegetation.js';
 import { Precipitation } from './weather.js';
+import { Ocean } from '../../sea/ocean.js';
 import { dirFromAzEl } from '../lighting.js';
 
 const _c = new THREE.Color(), _c2 = new THREE.Color();
@@ -22,6 +23,7 @@ export class Environment {
     this.sky = new SkyDome();
     this.terrain = new Terrain(app.materials);
     this.precip = new Precipitation();
+    this.ocean = new Ocean(app, this);
     this.scatter = null;
     this.desc = null;
     this.active = false;
@@ -53,6 +55,8 @@ export class Environment {
       this.app.world.add(m);
       if (this.terrain.water) this.group.add(this.terrain.water);
     }
+    // ---- sea (Gerstner ocean, underwater look)
+    if (desc.ocean) this.group.add(this.ocean.build(desc.ocean, frame));
     // ---- scatter (local -> world)
     if (desc.scatter?.length) {
       const c = Math.cos(frame.yaw), s = Math.sin(frame.yaw);
@@ -92,6 +96,7 @@ export class Environment {
       app.scene.fog = this.fog;
     }
     this.hideStudioFloor();
+    this.ocean.applyStyle();
     app.invalidate();
   }
 
@@ -105,6 +110,7 @@ export class Environment {
 
   /** Removes everything; restore = give the studio floor / grid back (render settings). */
   clear(restore = true) {
+    this.ocean.dispose();
     if (this.scatter) { this.scatter.dispose(); this.scatter = null; }
     this.precip.dispose();
     this.terrain.dispose();

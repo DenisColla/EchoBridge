@@ -1271,6 +1271,9 @@ export class GarmentRuntime {
       const o = legs.length * 6;
       for (let q = 0; q < 2; q++) { const w = SS.posed[q]?.w ?? 0; if (!(Math.abs(w - sig[o + q]) < 1e-4)) moved = true; sig[o + q] = w; }
     }
+    // under water (sea module: runtime.float 0..1) the skirt floats up and opens like a bell
+    const fl = this.float || 0;
+    if (fl !== (this._fl || 0)) { moved = true; this._fl = fl; }
     if (!moved && !this._legsDirty) return false;
     this._legsDirty = false;
     const V = this._legV, VM = this._legM, off3 = this.off3, P = this.fine.P, N = this.dirN, si = this.fine.si, sw = this.fine.sw, disp = this.disp;
@@ -1359,6 +1362,17 @@ export class GarmentRuntime {
     for (const part of this.parts) {
       if (!part.ring) continue;
       const { rings, segs } = part.ring;
+      // floating (rest space): ring centres, length from the waist ring to the hem
+      let fc = null, flL = 0;
+      if (fl > 0) {
+        fc = part._fc || (part._fc = new Float32Array(rings * 2));
+        for (let k = 0; k < rings; k++) {
+          let cx = 0, cz = 0;
+          for (let j = 0; j < segs; j++) { const q = (part.offset + k * segs + j) * 3; cx += P[q]; cz += P[q + 2]; }
+          fc[k * 2] = cx / segs; fc[k * 2 + 1] = cz / segs;
+        }
+        flL = Math.max(0, P[part.offset * 3 + 1] - P[(part.offset + (rings - 1) * segs) * 3 + 1]);
+      }
       for (let i = part.offset, e = part.offset + rings * segs; i < e; i++) {
         const o = i * 3;
         let rx = 0, ry = 0, rz = 0;
@@ -1366,6 +1380,12 @@ export class GarmentRuntime {
         if (any && (vx || vy || vz)) {
           if (dq) dqUnrotate(LQ, vx, vy, vz, _pa, i * 9); else inv3(blendMatrix(M, si, sw, i, _ma), vx, vy, vz, _pa);
           rx = _pa[0]; ry = _pa[1]; rz = _pa[2];
+        }
+        if (fl > 0 && rings > 1) {
+          const k = Math.floor((i - part.offset) / segs), t = k / (rings - 1);
+          const dx = P[o] - fc[k * 2], dz = P[o + 2] - fc[k * 2 + 1], dl = Math.hypot(dx, dz) || 1;
+          const fr = fl * flL * 0.32 * t, lift = fl * flL * 0.45 * Math.pow(t, 1.5);
+          rx += (dx / dl) * fr; ry += lift; rz += (dz / dl) * fr;
         }
         if (Math.abs(rx - off3[o]) > 1e-5 || Math.abs(ry - off3[o + 1]) > 1e-5 || Math.abs(rz - off3[o + 2]) > 1e-5) changed = true;
         off3[o] = rx; off3[o + 1] = ry; off3[o + 2] = rz;

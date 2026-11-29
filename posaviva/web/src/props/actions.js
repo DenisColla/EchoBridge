@@ -1062,6 +1062,12 @@ export function createObjectActions(app, shell) {
     if (shell.mode === 'sheet' && snap) shell.setSheetSnap?.(snap, { persist: false });
   }
 
+  // ---------------------------------------------------------------- extra actions of other modules
+  // provider: {items(target, actor, hit) -> [{id, label, icon, hint, run() -> string, actor?}],
+  //            voiceMatch(normalizedText, text) -> match | null, voiceRun(match) -> string}
+  // (run / voiceRun execute inside this module's one-undo-step wrapper; throw api.fail('…'))
+  const providers = [];
+
   // ---------------------------------------------------------------- one undo step per action
   let busy = false;
   async function run(label, fn) {
@@ -1157,6 +1163,11 @@ export function createObjectActions(app, shell) {
       act('look', 'Guarda', 'eye', () => look(ch, t, hit.point));
       act('approach', 'Avvicinati', 'footprint', () => approach(ch, t, { gap: 0.2 }));
       act('kneel', 'Inginocchiati accanto', 'pose', () => kneel(ch, t));
+    }
+    for (const pr of providers) {
+      let extra = [];
+      try { extra = pr.items?.(t, ch, hit) || []; } catch (e) { console.warn('[actions] provider', e); }
+      for (const it of extra.reverse()) items.unshift({ id: it.id, label: it.label, icon: it.icon, hint: it.hint, onClick: () => run(it.label.toLowerCase(), ch && it.actor !== false ? withActor(ch, it.run) : it.run) });
     }
     if (!items.length && !ch) items.push({ id: 'none', label: 'Aggiungi un personaggio per farlo agire', icon: 'userPlus', onClick: () => app.modules.ui?.openPeople?.({ add: true }) });
     // the walls of a room are part of the set: its ambient light is one step away
@@ -1413,6 +1424,11 @@ export function createObjectActions(app, shell) {
    * "guarda fuori dalla finestra". Returns null when the text is not about an object.
    */
   function voiceMatch(text) {
+    for (const pr of providers) {
+      let m = null;
+      try { m = pr.voiceMatch?.(norm(text), text); } catch (e) { console.warn('[actions] provider voice', e); }
+      if (m) return { provider: pr, m };
+    }
     const s = norm(text);
     if (!s || /\b(scena|scene|progett|paesagg|salva|applica|inserisci|tavola \d|camera|inquadr)\b/.test(s)) return null;
     if (/(,|\be poi\b|\bpoi\b|\bmetti\b|\baggiungi\b|\bcrea\b)/.test(s)) return null;
@@ -1436,6 +1452,11 @@ export function createObjectActions(app, shell) {
     return { verb, ch, target, on, variant };
   }
   async function voiceRun(m) {
+    if (m.provider) {
+      const H = app.history, before = H.index;
+      const out = await run('comando vocale', () => m.provider.voiceRun(m.m));
+      return { done: typeof out === 'string' ? [out] : [], failed: out ? [] : ['non sono riuscito a farlo'], unknown: [], undoIndex: H.index !== before ? H.index : null, created: 0 };
+    }
     const { verb, ch, target: t, on, variant } = m;
     const H = app.history;
     const before = H.index;
@@ -1463,6 +1484,11 @@ export function createObjectActions(app, shell) {
 
   // ---------------------------------------------------------------- public API
   const api = {
+    /** Adds actions of another module to the long-press menu and the voice commands (see providers). */
+    registerProvider(pr) { providers.push(pr); return () => { const i = providers.indexOf(pr); if (i >= 0) providers.splice(i, 1); }; },
+    fail: (msg) => fail(msg),
+    /** Runs fn as one undo step with this module's error toasts (Promise<string|false>). */
+    runStep: (label, fn) => run(label, fn),
     affordances: (t) => affordancesOf(t),
     actorFor,
     openMenu,

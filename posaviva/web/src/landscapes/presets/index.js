@@ -4,6 +4,8 @@ import { CITY } from './city.js';
 import { NATURE } from './nature.js';
 import { FANTASY } from './fantasy.js';
 import { ROOMS } from './rooms.js';
+import { SEA_PRESETS } from '../../sea/presets.js';
+import { canonSea } from '../../sea/waves.js';
 import { makeRng, clamp } from '../rand.js';
 import { TIMES, WEATHERS, SEASONS } from '../atmos.js';
 
@@ -11,9 +13,10 @@ export const GROUPS = [
   { id: 'citta', label: 'Città' },
   { id: 'natura', label: 'Natura' },
   { id: 'fantasy', label: 'Fantasy' },
+  { id: 'mare', label: 'Mare' },
   { id: 'stanze', label: 'Stanze' },
 ];
-export const PRESETS = [...CITY, ...NATURE, ...FANTASY, ...ROOMS];
+export const PRESETS = [...CITY, ...NATURE, ...FANTASY, ...SEA_PRESETS, ...ROOMS];
 export const PRESET_BY_ID = new Map(PRESETS.map((p) => [p.id, p]));
 
 const DEF_TIMES = { alba: 1, mattino: 3, mezzogiorno: 2, tramonto: 2.2, sera: 1.2, notte: 1.2 };
@@ -70,6 +73,7 @@ export function cleanSpec(spec = {}) {
   else if (spec.preset) o.place = String(spec.preset);
   if (spec.place) o.place = String(spec.place).slice(0, 120);
   for (const k of ['time', 'weather', 'season']) { const c = canon(k, spec[k]); if (c) o[k] = c; }
+  { const c = canonSea(spec.sea); if (c) o.sea = c; }
   if (spec.density !== undefined && spec.density !== null && Number.isFinite(+spec.density)) o.density = clamp(+spec.density, 0, 1);
   if (Array.isArray(spec.features) && spec.features.length) o.features = spec.features.map((f) => String(f).slice(0, 40)).slice(0, 12);
   if (Number.isFinite(+spec.seed) && spec.seed !== null && spec.seed !== undefined) o.seed = Math.max(1, Math.floor(+spec.seed)) % 1e9;
@@ -106,7 +110,15 @@ export function resolve(spec, seed) {
   } else ar();
   const density = spec.density ?? +ar.range(0.4, 0.85).toFixed(2);
   const variant = Math.floor(ar() * (preset.variants || 1));
-  return { preset: preset.id, time, weather, season, density, variant, features: spec.features || [], place: spec.place || null };
+  const out = { preset: preset.id, time, weather, season, density, variant, features: spec.features || [], place: spec.place || null };
+  // sea presets: sea state (calmo / mosso / tempesta) from the spec, the text or the weather
+  // (drawn last: the other presets keep their exact results for a given seed)
+  if (preset.group === 'mare') {
+    const sw = weather === 'pioggia' ? { calmo: 0.2, mosso: 1.2, tempesta: 2 } : weather === 'nuvoloso' ? { calmo: 1, mosso: 2, tempesta: 0.5 } : weather === 'nebbia' ? { calmo: 2, mosso: 1, tempesta: 0.1 } : { calmo: 3, mosso: 1.6, tempesta: 0.15 };
+    out.sea = spec.sea || canonSea(placeText) || ar.weighted(sw);
+    if (out.sea === 'tempesta' && !spec.weather && (weather === 'sereno' || weather === 'neve')) out.weather = ar() < 0.6 ? 'pioggia' : 'nuvoloso';
+  }
+  return out;
 }
 
 /** Public list for the API / UI. */

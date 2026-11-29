@@ -25,6 +25,8 @@ const MODULES = [
   ['city', () => import('./city/index.js')],
   ['animals', () => import('./animals/index.js')],
   ['landscapes', () => import('./landscapes/index.js')],
+  // Mare: sea props, floating, swimming, helm / oars (the sea itself is a landscape family)
+  ['sea', () => import('./sea/index.js')],
   ['projects', () => import('./projects/index.js')],
   // traces on skin / garments (after clothing) and draped bedding (after props)
   ['traces', () => import('./traces/index.js')],
