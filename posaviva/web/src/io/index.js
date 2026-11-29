@@ -18,6 +18,7 @@
 //   guardUnsaved(what), showOnboarding(), tip(groupId) }
 // Saved scenes live in the projects archive (app.projects) when that module is loaded.
 import './io.css';
+import './export.css';
 import { toast } from '../ui/kit.js';
 import { Settings } from './storage.js';
 import { BodyThumbs } from './thumbs.js';
@@ -29,6 +30,9 @@ import { TopBar } from './topbar.js';
 import { PenInput } from './pen.js';
 import { showOnboarding, isOnboarded, resetOnboarding } from './onboarding.js';
 import * as S from './sheets.js';
+import { exportProjectFile, importProjectFile, importProjectText, buildProjectPackage } from './projectFile.js';
+import { openTablet } from './tablet.js';
+import { registerExportVoice } from './exportVoice.js';
 
 /** First-use tips, shown once per tool group (Impostazioni › Suggerimenti). */
 const TIPS = {
@@ -61,6 +65,11 @@ export function create(app, shell) {
     exportImage: (share) => S.openExport(ctx, { share }),
     exportSceneFile: () => S.exportSceneFile(ctx),
     importSceneFile: () => S.importSceneFile(ctx),
+    /** .posaviva project package (scene + Progetti archive + custom poses + settings) */
+    exportProject: () => exportProjectFile(ctx),
+    importProject: () => importProjectFile(ctx),
+    /** 'Invia al tablet' with the last export (or a fresh full-scene PNG) */
+    sendToTablet: (files) => openTablet(ctx, files),
     openSettings: () => S.openSettings(ctx),
     /** Progetti (projects module); without it, the scene browser */
     openProjects: (o) => (app.projects?.open ? app.projects.open(o) : S.openScenes(ctx)),
@@ -117,6 +126,9 @@ export function create(app, shell) {
   // ---- startup: restore the autosave once every module is registered. Deferred to a
   // microtask so every module's 'ready' listener and main.js's history.reset() have run
   // (no frame is drawn in between, so the default scene never flashes).
+  // voice commands for export / lens shift / Due toni (shared hook of the Regia module)
+  app.addEventListener('ready', () => { try { registerExportVoice(ctx); } catch (e) { console.warn('[PosaViva] export voice', e); } });
+
   app.addEventListener('ready', () => queueMicrotask(() => {
     // "Nuova scena" template: the default startup scene. When the autosave replaced it,
     // the scene on screen is the user's: newScene() then rebuilds from scenes.baseScene.
@@ -156,7 +168,12 @@ export function create(app, shell) {
     loadScene: (json, meta = {}) => S.loadScene(ctx, json, meta),
     guardUnsaved: (what) => S.guardUnsaved(ctx, what),
     openExport: (o = {}) => S.openExport(ctx, o),
+    /** layered export without UI: {layer: 'all'|'characters'|'environment'|'set', scale, transparent, crop, guides} -> [{name, blob, layer}] */
+    renderExports: (o = {}) => S.renderExports(ctx, o),
     exportSceneFile: actions.exportSceneFile, importSceneFile: actions.importSceneFile,
+    exportProject: actions.exportProject, importProject: actions.importProject,
+    importProjectText: (text, o) => importProjectText(ctx, text, o), buildProjectPackage: () => buildProjectPackage(ctx),
+    sendToTablet: actions.sendToTablet,
     openSettings: actions.openSettings, openInfo: actions.openInfo,
     openGuide: actions.openGuide,
     showOnboarding: onboarding, tip,

@@ -203,6 +203,7 @@ public class MainActivity extends Activity {
             pendingFileCallback = null;
         }
         if (speech != null) speech.release();
+        TabletServer.stopAll();
         unwatchDeviceState();
         destroyWebView();
         super.onDestroy();

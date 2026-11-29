@@ -17,6 +17,8 @@ export const FOCAL_CHIPS = [14, 24, 35, 50, 85, 135, 200];
 export const DEFAULT_FOCAL = 50;
 export const ROLL_LIMIT = 45;
 export const MAX_VIEWS = 6;
+/** lens shift limit (fraction of the frame: 0.5 = half a frame) */
+export const SHIFT_LIMIT = 0.5;
 /** lowest camera height (m). Just above the floor: the ground is single-sided. */
 export const CAMERA_FLOOR = 0.02;
 /** offsets (m) around the camera where a landscape's ground is probed (the highest wins) */
@@ -67,6 +69,13 @@ export class CameraRig extends THREE.EventDispatcher {
     this.crev = 0;
     this.tween = null;
     this.aiming = false;
+    /**
+     * Lens shift (tilt-shift lens / view camera): the frustum slides on the sensor plane,
+     * the camera does not turn, so vertical lines stay vertical. x > 0 moves the frame to
+     * the right, y > 0 raises it (fractions of the frame width / height).
+     */
+    this.shift = { x: 0, y: 0 };
+    this._patchProjection();
     this._tune();
     // re-apply the focal length when the aspect changes (filmGauge is mapped
     // to the long side, so the field of view would drift on rotation). The
@@ -109,6 +118,68 @@ export class CameraRig extends THREE.EventDispatcher {
   }
 
   _changed() { this.app.invalidate(); this.dispatchEvent({ type: 'change' }); }
+
+  // ---------------------------------------------------------------- lens shift
+  /**
+   * Every projection update (resize, focal, captures at another aspect, the UI view offset)
+   * adds the lens shift to the off-centre terms of the projection matrix. With a view
+   * offset (io/viewOffset.js) the shift is scaled to the full view, so the frame on screen
+   * and the exported image agree.
+   */
+  _patchProjection() {
+    const cam = this.camera, rig = this;
+    if (cam.userData.pvShiftPatched) return;
+    cam.userData.pvShiftPatched = true;
+    const base = cam.updateProjectionMatrix;
+    cam.updateProjectionMatrix = function () {
+      base.call(this);
+      const sx = rig.shift.x, sy = rig.shift.y;
+      if (!sx && !sy) return;
+      const v = this.view?.enabled ? this.view : null;
+      const e = this.projectionMatrix.elements;
+      e[8] += 2 * sx * (v ? v.fullWidth / v.width : 1);
+      e[9] += 2 * sy * (v ? v.fullHeight / v.height : 1);
+      this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
+    };
+  }
+
+  /** Sets the lens shift (fractions of the frame, clamped to ±SHIFT_LIMIT). */
+  setShift(x = this.shift.x, y = this.shift.y, { commit = false } = {}) {
+    const c = (v) => Math.max(-SHIFT_LIMIT, Math.min(SHIFT_LIMIT, Math.round((+v || 0) * 1e4) / 1e4));
+    const nx = c(x), ny = c(y);
+    if (nx !== this.shift.x || ny !== this.shift.y) {
+      this.shift.x = nx; this.shift.y = ny;
+      this.camera.updateProjectionMatrix();
+      this._changed();
+    }
+    if (commit) this.commit(typeof commit === 'string' ? commit : 'decentramento');
+  }
+
+  /**
+   * "Verticali dritte": levels the camera (no pitch, no roll) and compensates with a
+   * vertical lens shift, so the point that was at the centre of the frame stays there and
+   * the verticals of buildings no longer converge. -> false when the pitch is too steep.
+   */
+  levelVerticals({ commit = true } = {}) {
+    if (this.tween) this._endTween(false);
+    const cam = this.camera, t = this.controls.target;
+    _v.subVectors(t, cam.position);
+    const horiz = Math.hypot(_v.x, _v.z), dist = _v.length();
+    if (horiz < 1e-4 || dist < 1e-4) return false;
+    const pitch = Math.atan2(_v.y, horiz); // > 0 looking up
+    // vertical NDC of the old target once the camera is level -> shift that recentres it
+    const tanHalf = Math.tan((cam.getEffectiveFOV() * DEG) / 2);
+    const sy = Math.tan(pitch) / tanHalf / 2;
+    if (Math.abs(sy) > SHIFT_LIMIT) return false;
+    t.set(t.x, cam.position.y, t.z);
+    this.roll = 0;
+    this.shift.y = Math.round(sy * 1e4) / 1e4;
+    cam.updateProjectionMatrix();
+    this.controls.update();
+    this._changed();
+    if (commit) this.commit('verticali dritte');
+    return true;
+  }
 
   /** Commits a camera action to the undo history. */
   commit(label) { this.crev++; this.app.commit(label); }
@@ -590,7 +661,7 @@ export class CameraRig extends THREE.EventDispatcher {
   // ---------------------------------------------------------------- (de)serialization
   getState() {
     // a: aspect of the view, so a scene opened in the other orientation can be framed again
-    return { ...this.currentView(), a: r4(this.camera.aspect), keep: this.keepFraming, crev: this.crev, views: this.views.map((v) => (v ? { ...v } : null)) };
+    return { ...this.currentView(), a: r4(this.camera.aspect), keep: this.keepFraming, crev: this.crev, sh: [this.shift.x, this.shift.y], views: this.views.map((v) => (v ? { ...v } : null)) };
   }
 
   /**
@@ -612,6 +683,8 @@ export class CameraRig extends THREE.EventDispatcher {
     const crev = s.crev ?? 0;
     if (fromHistory && crev === this.crev) return;
     this.crev = crev;
+    const sh = Array.isArray(s.sh) ? s.sh : [0, 0];
+    if (sh[0] !== this.shift.x || sh[1] !== this.shift.y) this.setShift(sh[0], sh[1]);
     if (!Array.isArray(s.p) || !Array.isArray(s.t)) return;
     // a scene saved in the other orientation: checked on 'loaded', when its characters exist
     if (!fromHistory && s.a > 0 && (s.a < 1) !== (this.camera.aspect < 1)) this._pendingAspect = s.a;

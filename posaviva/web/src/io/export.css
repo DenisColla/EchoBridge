@@ -1,0 +1,22 @@
+/* export layers, "Invia al tablet", project package (io module). Prefix: pv-io- */
+.pv-io-layer-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pv-io-layer { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.pv-io-layer .pv-icon { flex: none; color: var(--muted); }
+.pv-io-layer.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.pv-io-layer.active .pv-icon { color: var(--accent); }
+.pv-io-export-tablet { width: 100%; margin-top: 10px; min-height: 48px; }
+.pv-io-tablet-body { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.pv-io-tablet-qr { background: #fff; border-radius: 12px; padding: 6px; line-height: 0; }
+.pv-io-tablet-qr svg { width: min(220px, 56vw); height: auto; display: block; }
+.pv-io-tablet-info { width: 100%; }
+.pv-io-tablet-step { margin: 4px 2px; font-size: 13.5px; line-height: 1.4; }
+.pv-io-tablet-url { margin: 6px 0 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .06); font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; user-select: text; -webkit-user-select: text; }
+.pv-io-tablet-files { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.pv-io-tablet-file { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); min-height: 28px; }
+.pv-io-tablet-file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+.pv-io-tablet-actions { display: flex; justify-content: center; width: 100%; margin-top: 4px; }
+.pv-io-tablet-actions .pv-btn { min-height: 48px; }
+@media (min-width: 700px) {
+  .pv-io-tablet-body { flex-direction: row; align-items: flex-start; }
+  .pv-io-tablet-qr svg { width: 220px; }
+}

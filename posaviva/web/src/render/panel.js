@@ -65,7 +65,18 @@ const STYLE_THUMBS = {
     g.lineWidth = 2; g.strokeStyle = '#141414'; bustPath(g, w / 2, hh * 0.5, 1); g.stroke();
     g.lineWidth = 1.2; g.beginPath(); g.moveTo(w / 2 - 4, hh * 0.5 + 18); g.quadraticCurveTo(w / 2, hh * 0.5 + 24, w / 2 + 4, hh * 0.5 + 18); g.stroke();
   },
+  twotone: (g, w, hh) => {
+    g.fillStyle = '#f3efe4'; g.fillRect(0, 0, w, hh);
+    g.save(); bustPath(g, w / 2, hh * 0.5, 1); g.clip();
+    g.fillStyle = '#f3efe4'; g.fillRect(0, 0, w, hh);
+    g.fillStyle = '#3d4150'; g.fillRect(w * 0.56, 0, w, hh);
+    g.restore();
+    g.lineWidth = 2.4; g.strokeStyle = '#141414'; bustPath(g, w / 2, hh * 0.5, 1); g.stroke();
+  },
 };
+/** colour pairs offered for "Due toni" (light, shadow) */
+const TWO_TONE_LIGHT = ['#f3efe4', '#ffffff', '#f2dcc0', '#dde9f2', '#e9f0d8'];
+const TWO_TONE_SHADOW = ['#3d4150', '#141414', '#5a3d32', '#24395c', '#7a7f88', '#6b2a2a'];
 
 function bgThumb(bg) {
   return thumb((g, w, hh) => {
@@ -96,7 +107,7 @@ export function buildStylePanel(el, ctx) {
   // --- style cards
   const styleCards = cardGrid({
     items: STYLES.map((s) => ({ id: s.id, label: s.label, thumb: thumb(STYLE_THUMBS[s.id] || STYLE_THUMBS.clay) })),
-    value: S().style, columns: 4,
+    value: S().style, columns: 5,
     onSelect: (id) => { styleCards.setValue(id); ctx.setStyle(id); },
   });
   styleCards.classList.add('pv-style-cards');
@@ -115,7 +126,7 @@ export function buildStylePanel(el, ctx) {
 
   // --- ink outlines
   const inkToggle = toggle({ label: 'Contorni a china', value: false, onChange: (v) => ctx.set({ outline: { [S().style]: v } }, { commit: 'contorni' }) });
-  const inkWidth = slider({ label: 'Spessore linea', min: 1, max: 4, step: 0.25, value: S().inkWidth, defaultValue: 1.5,
+  const inkWidth = slider({ label: 'Spessore china', min: 0.5, max: 8, step: 0.25, value: S().inkWidth, defaultValue: 1.5,
     format: (v) => it(v, v % 1 ? (v * 2) % 1 ? 2 : 1 : 0) + ' px',
     onInput: (v) => ctx.set({ inkWidth: v }), onChange: () => ctx.app.commit('spessore linea') });
   const crease = slider({ label: 'Linee interne (pieghe)', min: 0, max: 1, step: 0.01, value: S().crease, defaultValue: 0.45,
@@ -130,6 +141,19 @@ export function buildStylePanel(el, ctx) {
     onInput: (v) => ctx.set({ anatomy: v }), onChange: () => ctx.app.commit('linee anatomiche') });
   const inkBody = h('div', {}, inkWidth, crease, anatomy, h('div', { class: 'pv-slider-head' }, h('span', { class: 'pv-slider-label' }, 'Colore china')), inkColor);
   const inkSec = section('Contorni', [inkToggle, inkBody]);
+
+  // --- "Due toni": light threshold and the two colours (live; one undo step on release)
+  const TT = () => S().twoTone || { threshold: 0.35, light: '#f3efe4', shadow: '#3d4150' };
+  const ttSet = (patch, commit) => ctx.set({ twoTone: { ...TT(), ...patch } }, commit ? { commit } : {});
+  const ttThreshold = slider({ label: 'Soglia luce / ombra', min: 0.05, max: 0.95, step: 0.01, value: TT().threshold, defaultValue: 0.35,
+    format: (v) => Math.round(v * 100) + '%',
+    onInput: (v) => ttSet({ threshold: v }), onChange: (v) => ttSet({ threshold: v }, 'soglia due toni') });
+  const ttLight = swatches({ colors: TWO_TONE_LIGHT, value: TT().light, onInput: (c) => ttSet({ light: c }), onChange: (c) => ttSet({ light: c }, 'colore luce') });
+  const ttShadow = swatches({ colors: TWO_TONE_SHADOW, value: TT().shadow, onInput: (c) => ttSet({ shadow: c }), onChange: (c) => ttSet({ shadow: c }, 'colore ombra') });
+  const ttSec = section('Due toni', [ttThreshold,
+    h('div', { class: 'pv-slider-head' }, h('span', { class: 'pv-slider-label' }, 'Colore luce')), ttLight,
+    h('div', { class: 'pv-slider-head' }, h('span', { class: 'pv-slider-label' }, 'Colore ombra')), ttShadow,
+    h('div', { class: 'pv-note', style: { marginTop: '6px', fontSize: '12px', color: 'var(--muted)' } }, 'Più alta la soglia, più ombra. Sposta le luci per disegnare le masse di luce e ombra.')]);
 
   // --- joints: dual-quaternion skinning
   const softT = toggle({ label: 'Deformazione morbida', value: S().softSkin !== false, onChange: (v) => ctx.set({ softSkin: v }, { commit: 'deformazione morbida' }) });
@@ -173,16 +197,22 @@ export function buildStylePanel(el, ctx) {
   const qSeg = segmented({ options: qOpts, value: ctx.getPrefs().quality, onChange: (v) => ctx.setQuality(v) });
   const qInfo = h('div', { style: { fontSize: '12px', color: 'var(--muted)', margin: '8px 0 2px', lineHeight: '1.45' } });
   const dynT = toggle({ label: 'Risoluzione dinamica durante i gesti', value: ctx.getPrefs().dynamic, onChange: (v) => ctx.setPref('dynamic', v) });
+  const adaptT = toggle({ label: 'Qualità adattiva', value: ctx.getPrefs().adaptive !== false, onChange: (v) => ctx.setPref('adaptive', v) });
+  const adaptNote = h('div', { class: 'pv-note', style: { marginTop: '-2px', fontSize: '12px', color: 'var(--muted)' } },
+    'Mentre trascini, ruoti la vista o metti in posa, la resa scende un po\' (risoluzione e ombre) per restare fluida; torna piena appena ti fermi.');
   const fpsT = toggle({ label: 'Mostra FPS', value: ctx.getPrefs().fps, onChange: (v) => ctx.setPref('fps', v) });
-  const perfSec = section('Qualità e prestazioni', [qSeg, qInfo, dynT, fpsT], { collapsible: true });
+  const perfSec = section('Qualità e prestazioni', [qSeg, qInfo, adaptT, adaptNote, dynT, fpsT], { collapsible: true });
 
-  el.append(section('Stile di resa', [styleCards]), lightSec, inkSec, jointSec, bgSec, sceneSec, perfSec);
+  el.append(section('Stile di resa', [styleCards]), lightSec, ttSec, inkSec, jointSec, bgSec, sceneSec, perfSec);
 
   function sync() {
     const s = S(), p = ctx.getPrefs(), sr = STYLE_RENDER[s.style];
     styleCards.setValue(s.style);
     // light / AO only where they apply
     lightSec.style.display = sr.exposure ? '' : 'none';
+    ttSec.style.display = s.style === 'twotone' ? '' : 'none';
+    const tt = TT();
+    ttThreshold.setValue(tt.threshold); ttLight.setValue(tt.light); ttShadow.setValue(tt.shadow);
     exposure.setValue(s.exposure);
     aoToggle.setValue(s.ao);
     aoAmount.setValue(s.aoIntensity);
@@ -232,7 +262,7 @@ export function buildStylePanel(el, ctx) {
       : `Scelta manuale: ${q.label}${rec ? ` · consigliata ${rec}` : ''}`;
     qInfo.textContent = `${head}\n${W}×${H} px (${it(pr, 2)}×) · ombre ${q.shadow}px · ${ao} · ${fps}`;
     qInfo.style.whiteSpace = 'pre-line';
-    dynT.setValue(p.dynamic); fpsT.setValue(p.fps);
+    dynT.setValue(p.dynamic); fpsT.setValue(p.fps); adaptT.setValue(p.adaptive !== false);
   }
   sync();
   return { sync };

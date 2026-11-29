@@ -3,9 +3,9 @@
 // See posaviva/ARCHITECTURE.md for the module contract.
 //
 // Public API (also on app.modules.render):
-//   app.capture({scale=2, transparent, width, height}) -> Promise<HTMLCanvasElement>
+//   app.capture({scale=2, transparent, width, height, layer: "all"|"characters"|"environment"}) -> Promise<HTMLCanvasElement>
 //   mod.getSettings() / mod.set(patch, {commit})  scene-level style settings (serialized)
-//   mod.setStyle(id)                              'realistic' | 'clay' | 'toon' | 'lines'
+//   mod.setStyle(id)                              'realistic' | 'clay' | 'toon' | 'lines' | 'twotone'
 //   mod.setQuality('auto'|'alta'|'media'|'bassa') device preference (localStorage); 'auto' = tier default
 //   mod.quality                                   effective preset (device.js QUALITY) + {auto}
 //   mod.device                                    detected device {tier, quality, gpu, memoryGB, tablet, …}
@@ -15,7 +15,7 @@
 //   'capture' {phase:'before'|'after', transparent} around captures (hide your 2D overlays if needed).
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { materials, STYLES, softSkin, anatomyLines } from './materials.js';
+import { materials, STYLES, softSkin, anatomyLines, twoTone } from './materials.js';
 import { invalidateAnatomy, uvIslandMask, invalidateUvMask } from './anatomy.js';
 import { RenderPipeline } from './pipeline.js';
 import { PerfController } from './perf.js';
@@ -32,6 +32,7 @@ const STYLE_RENDER = {
   clay: { toneMapping: THREE.NeutralToneMapping, env: 0.42, exposure: true, ao: true, skinWarm: 0.25 },
   toon: { toneMapping: THREE.NoToneMapping, env: 0, exposure: false, ao: false, skinWarm: 0 },
   lines: { toneMapping: THREE.NoToneMapping, env: 0, exposure: false, ao: false, skinWarm: 0 },
+  twotone: { toneMapping: THREE.NoToneMapping, env: 0, exposure: false, ao: false, skinWarm: 0 },
 };
 /** styles whose skin can draw anatomical crease lines (with the ink outlines on) */
 const ANATOMY_LINE_STYLES = new Set(['toon', 'lines']);
@@ -44,8 +45,10 @@ export const PAPER = '#f4f1ea';
 const DEFAULTS = {
   style: 'realistic',
   /** outlines on/off remembered per style */
-  outline: { realistic: false, clay: false, toon: true, lines: true },
-  inkWidth: 1.5, // CSS px
+  outline: { realistic: false, clay: false, toon: true, lines: true, twotone: true },
+  inkWidth: 1.5, // CSS px (0.5..8)
+  /** "Due toni": light threshold 0..1 (fraction of the strongest light), light and shadow colours */
+  twoTone: { threshold: 0.35, light: '#f3efe4', shadow: '#3d4150' },
   inkColor: '#141414',
   crease: 0.45, // inner lines sensitivity 0..1 (0 = off)
   bg: { type: 'solid', color: DEFAULT_BG, top: '#5d6577', bottom: '#1b1d23' },
@@ -67,11 +70,12 @@ const stableKey = (o) => JSON.stringify(o, (k, v) => (v && typeof v === 'object'
  * user had picked one in Menu › Impostazioni (io settings key 'quality').
  */
 function loadPrefs() {
-  const p = { v: 2, quality: 'auto', dynamic: true, fps: false };
+  const p = { v: 2, quality: 'auto', dynamic: true, fps: false, adaptive: true };
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch { /* private mode */ }
   if (stored && typeof stored === 'object') {
     p.dynamic = stored.dynamic !== false;
+    p.adaptive = stored.adaptive !== false;
     p.fps = !!stored.fps;
     if (stored.v === 2) p.quality = stored.quality;
     else {
@@ -176,6 +180,10 @@ export function create(app, shell) {
     const q = quality(), sr = styleCfg(), o = pipeline.opts;
     o.ink = !!state.outline[state.style];
     o.inkWidth = state.inkWidth;
+    const tt = state.twoTone || DEFAULTS.twoTone;
+    twoTone.threshold.value = Math.max(0.02, Math.min(0.98, +tt.threshold || 0.35));
+    twoTone.light.value.set(tt.light || DEFAULTS.twoTone.light);
+    twoTone.shadow.value.set(tt.shadow || DEFAULTS.twoTone.shadow);
     o.inkColor = state.inkColor;
     o.crease = state.crease;
     o.ao = !!(state.ao && sr.ao);
@@ -302,6 +310,7 @@ export function create(app, shell) {
   function applyPrefs() {
     applyQualityPreset();
     perf.setDynamic(prefs.dynamic);
+    perf.setAdaptive(prefs.adaptive !== false);
     perf.setMeter(prefs.fps);
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ }
   }
@@ -363,10 +372,39 @@ export function create(app, shell) {
    * (outlines and AO included), without UI helpers. Returns a 2D canvas.
    * transparent defaults to true when the background is set to "Trasparente".
    */
-  async function capture({ scale = 2, transparent, width, height } = {}) {
+  /**
+   * Export layers (same camera, same size: the PNGs stack pixel-perfect).
+   * 'characters': only the characters and what they hold; the rest still casts its shadows
+   *   on them (moved to a layer only the shadow cameras see) so the light matches the full
+   *   scene. 'environment': the scene without the characters (and without their shadows).
+   * Returns a function that puts everything back.
+   */
+  const SHADOW_ONLY_LAYER = 30;
+  function isolateLayer(layer) {
+    if (layer !== 'characters' && layer !== 'environment') return null;
+    const roots = new Set(app.characters.map((c) => c.root));
+    const underCharacter = (o) => { for (let p = o; p; p = p.parent) if (roots.has(p)) return true; return false; };
+    const saved = [], cams = [];
+    scene.traverse((o) => {
+      if (!(o.isMesh || o.isLine || o.isPoints || o.isSprite)) return;
+      const ch = underCharacter(o);
+      if (layer === 'characters' && !ch) { saved.push([o, o.layers.mask, o.visible]); o.layers.set(SHADOW_ONLY_LAYER); }
+      else if (layer === 'environment' && ch) { saved.push([o, o.layers.mask, o.visible]); o.visible = false; }
+    });
+    if (layer === 'characters') {
+      scene.traverse((o) => { if (o.isLight && o.shadow?.camera) { cams.push([o.shadow.camera, o.shadow.camera.layers.mask]); o.shadow.camera.layers.enable(SHADOW_ONLY_LAYER); } });
+    }
+    return () => {
+      for (const [o, m, v] of saved) { o.layers.mask = m; o.visible = v; }
+      for (const [c, m] of cams) c.layers.mask = m;
+    };
+  }
+
+  async function capture({ scale = 2, transparent, width, height, layer = 'all' } = {}) {
     // a lost WebGL context renders nothing: never hand out a blank image
     if (app.contextLost || renderer.getContext().isContextLost?.()) throw new Error(CONTEXT_LOST_MSG);
     if (transparent === undefined) transparent = state.bg.type === 'transparent';
+    if (layer === 'characters') transparent = true;
     const cam = app.camera, canvas = app.canvas;
     const cssW = canvas.clientWidth || canvas.width || 1, cssH = canvas.clientHeight || canvas.height || 1;
     let W, H;
@@ -383,16 +421,18 @@ export function create(app, shell) {
     const aspect0 = cam.aspect;
     const changeAspect = cam.isPerspectiveCamera && Math.abs(W / H - aspect0) > 1e-4;
     if (changeAspect) { cam.aspect = W / H; cam.updateProjectionMatrix(); }
-    app.dispatchEvent({ type: 'capture', phase: 'before', transparent });
-    let res;
+    app.dispatchEvent({ type: 'capture', phase: 'before', transparent, layer });
+    let res, restoreLayer = null;
     try {
+      restoreLayer = isolateLayer(layer);
       cam.updateMatrixWorld();
       res = pipeline.renderCapture(renderer, scene, cam, {
         w: W, h: H, pxScale, transparent, toneMapping: renderer.toneMapping, exposure: renderer.toneMappingExposure,
       });
     } finally {
+      restoreLayer?.();
       if (changeAspect) { cam.aspect = aspect0; cam.updateProjectionMatrix(); }
-      app.dispatchEvent({ type: 'capture', phase: 'after', transparent });
+      app.dispatchEvent({ type: 'capture', phase: 'after', transparent, layer });
       app.invalidate();
     }
     const buf = new Uint8Array(W * H * 4);
@@ -435,6 +475,7 @@ export function create(app, shell) {
       const next = { ...clone(DEFAULTS), ...clone(obj) };
       next.outline = { ...DEFAULTS.outline, ...(obj.outline || {}) };
       next.bg = { ...DEFAULTS.bg, ...(obj.bg || {}) };
+      next.twoTone = { ...DEFAULTS.twoTone, ...(obj.twoTone || {}) };
       if (!STYLE_RENDER[next.style]) next.style = state.style;
       if (stableKey(next) === stableKey(state)) return; // undo/redo of other modules: nothing to do
       const styleChanged = next.style !== state.style;

@@ -167,7 +167,7 @@ export class Animal extends THREE.EventDispatcher {
    * detail normal map is left out: the outline pass would turn it into specks.
    */
   applyMaterials() {
-    const ink = materials.style === 'toon' || materials.style === 'lines';
+    const ink = materials.style === 'toon' || materials.style === 'lines' || materials.style === 'twotone';
     materials.apply(this.mesh, ink ? this.specs.map(({ normalMap, normalScale, ...rest }) => rest) : this.specs);
   }
 

@@ -1,7 +1,7 @@
 // "Camera" tool panel: lens (focal length + dolly zoom), focal point / framing,
 // quick angles, Dutch angle and saved views.
 import { h, section, slider, toggle, button, haptic, toast } from '../ui/kit.js';
-import { FOCAL_MIN, FOCAL_MAX, FOCAL_CHIPS, QUICK_ANGLES, ROLL_LIMIT, MAX_VIEWS } from './cameraRig.js';
+import { FOCAL_MIN, FOCAL_MAX, FOCAL_CHIPS, QUICK_ANGLES, ROLL_LIMIT, MAX_VIEWS, SHIFT_LIMIT } from './cameraRig.js';
 import { svgIcon, ANGLE_ICONS } from './svg.js';
 
 // logarithmic focal slider: equal steps feel equal (14→24 as wide as 85→135)
@@ -62,6 +62,24 @@ export function registerCameraTool(app, shell, cam) {
       });
       const rollSec = section('Inquadratura olandese', [roll]);
 
+      // ---------------------------------------------------------- lens shift (decentramento)
+      const pct = (v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
+      const shiftY = slider({
+        label: 'Decentramento verticale', min: -SHIFT_LIMIT, max: SHIFT_LIMIT, step: 0.01, value: cam.shift.y, defaultValue: 0, format: pct,
+        onInput: (v) => cam.setShift(cam.shift.x, v), onChange: (v) => cam.setShift(cam.shift.x, v, { commit: true }),
+      });
+      const shiftX = slider({
+        label: 'Decentramento orizzontale', min: -SHIFT_LIMIT, max: SHIFT_LIMIT, step: 0.01, value: cam.shift.x, defaultValue: 0, format: pct,
+        onInput: (v) => cam.setShift(v, cam.shift.y), onChange: (v) => cam.setShift(v, cam.shift.y, { commit: true }),
+      });
+      const levelBtn = button({ label: 'Verticali dritte', icon: 'building', onClick: () => {
+        if (cam.levelVerticals()) { haptic(); toast('Camera in bolla: le verticali sono parallele', { kind: 'ok', ms: 1800 }); }
+        else toast('Inclinazione troppo forte: avvicina la camera all\'orizzontale', { kind: 'warning' });
+      } });
+      const shiftReset = button({ label: 'Azzera', icon: 'undo', onClick: () => { cam.setShift(0, 0, { commit: true }); haptic(); } });
+      const shiftSec = section('Decentramento (ottica basculabile)', [shiftY, shiftX, h('div', { class: 'pv-sc-grid2' }, levelBtn, shiftReset),
+        h('div', { class: 'pv-sc-note' }, 'Sposta l\'inquadratura senza ruotare la camera: gli edifici restano dritti. «Verticali dritte» mette la camera in bolla e compensa con il decentramento.')]);
+
       // ---------------------------------------------------------- saved views
       const viewGrid = h('div', { class: 'pv-sc-views' });
       const viewSec = section('Viste salvate', [viewGrid, h('div', { class: 'pv-sc-note' }, 'Tocca uno slot vuoto per salvare la vista. Tocca una vista per richiamarla, tieni premuto per sovrascriverla.')]);
@@ -93,7 +111,7 @@ export function registerCameraTool(app, shell, cam) {
         }
       }
 
-      el.append(lensSec, frameSec, angleSec, rollSec, viewSec);
+      el.append(lensSec, frameSec, angleSec, rollSec, shiftSec, viewSec);
 
       // ---------------------------------------------------------- refresh
       let raf = 0;
@@ -106,6 +124,7 @@ export function registerCameraTool(app, shell, cam) {
         for (const [cf, c] of chipBtns) c.classList.toggle('active', Math.abs(cf - f) < 0.5);
         keep.setValue(cam.keepFraming);
         roll.setValue(cam.roll);
+        shiftY.setValue(cam.shift.y); shiftX.setValue(cam.shift.x);
         aimBtn.classList.toggle('primary', cam.aiming);
       }
       cam.addEventListener('change', schedule);

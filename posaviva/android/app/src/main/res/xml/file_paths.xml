@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the cache sub-folder used by AndroidBridge.shareImage() is exposed. -->
+<!-- Only the cache sub-folders used by AndroidBridge.shareImage() and tabletShare() are exposed. -->
 <paths>
     <cache-path name="shared" path="shared/" />
+    <cache-path name="tablet" path="tablet/" />
 </paths>
