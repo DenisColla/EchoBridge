@@ -672,6 +672,14 @@ export class Shell extends EventTarget {
   }
 
   /** CSS px of the canvas hidden by opaque UI in the current (target) state. */
+  /** Height (px) of a bar docked at the bottom of the free view (counted in getViewInsets). */
+  setBottomExtra(px) {
+    px = Math.max(0, Math.round(px || 0));
+    if (px === (this.bottomExtra || 0)) return;
+    this.bottomExtra = px;
+    this._emitLayout(false);
+  }
+
   getViewInsets() {
     const r = this.root.getBoundingClientRect();
     const ins = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -694,6 +702,8 @@ export class Shell extends EventTarget {
         ins.top = this.topBar.offsetTop + this.topBar.offsetHeight;
       }
     }
+    // a bar docked at the bottom of the free view (sequence: the strip of panels)
+    ins.bottom += this.bottomExtra || 0;
     return ins;
   }
 

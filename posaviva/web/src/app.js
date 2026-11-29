@@ -638,8 +638,18 @@ export class App extends THREE.EventDispatcher {
  * label, `release(false)` records nothing — the changes then join the next step).
  */
 class History {
-  constructor(app) { this.app = app; this.stack = []; this.index = -1; this.limit = 60; this._restoring = false; this._holds = 0; this._heldLabel = null; }
-  reset() { this.stack = [JSON.stringify(this.app.serialize())]; this.index = 0; this._emit(); }
+  constructor(app) { this.app = app; this.stack = []; this.index = -1; this.limit = 60; this._restoring = false; this._holds = 0; this._heldLabel = null; this.capturing = false; }
+  reset() { this.stack = [this._snapshot()]; this.index = 0; this._emit(); }
+
+  /**
+   * JSON of app.serialize() for the stack. `capturing` is true meanwhile: a module may then
+   * emit references to immutable data it keeps itself (sequence: panel snapshots) instead of
+   * copying it into every step.
+   */
+  _snapshot() {
+    this.capturing = true;
+    try { return JSON.stringify(this.app.serialize()); } finally { this.capturing = false; }
+  }
 
   /** true while a batch (or a hold) is open: module commits are deferred */
   get held() { return this._holds > 0; }
@@ -684,7 +694,7 @@ class History {
   push(label) {
     if (this._restoring) return;
     if (this._holds > 0) { if (label) this._heldLabel = label; return; }
-    const snap = JSON.stringify(this.app.serialize());
+    const snap = this._snapshot();
     if (this.stack[this.index] === snap) return;
     this.stack.splice(this.index + 1);
     this.stack.push(snap);
