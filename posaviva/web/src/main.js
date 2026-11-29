@@ -28,6 +28,8 @@ const MODULES = [
   ['projects', () => import('./projects/index.js')],
   // Regia (direction between characters): after the content modules it directs, before voice
   ['direction', () => import('./direction/index.js')],
+  // Sequenza di vignette (filmstrip of panels, balloons, continuity): after Regia (voice hooks)
+  ['sequence', () => import('./sequence/index.js')],
   ['voice', () => import('./voice/index.js')],
 ];
 

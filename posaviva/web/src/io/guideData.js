@@ -49,6 +49,7 @@ export const CHAPTERS = [
   { id: 'camera', title: 'Camera e prospettiva', icon: 'camera' },
   { id: 'stile', title: 'Stile di resa', icon: 'palette' },
   { id: 'file', title: 'Salvare ed esportare', icon: 'save' },
+  { id: 'sequenza', title: 'Sequenze di vignette', icon: 'panelWide' },
 ];
 
 /** Topics suggested at the top of the index ("Inizia da qui"). */
@@ -1055,6 +1056,84 @@ export const TOPICS = [
   },
 
   // ================================================================== PLACEHOLDERS
+  // ---------------------------------------------------------------- Sequenza di vignette (E17–E20)
+  {
+    id: 'vignette', chapter: 'sequenza', icon: 'panelWide', title: 'Sequenza di vignette',
+    summary: 'Più vignette della stessa scena in fila, con la striscia in basso',
+    keywords: 'vignetta vignette sequenza striscia pellicola tavola fumetto successiva duplica elimina sposta',
+    where: ['Camera', 'Vignette'], context: ['sequence'], go: { tool: 'sequence' },
+    when: (e) => !!e.app?.sequence && e.tool('sequence'),
+    steps: [
+      'Apri **Camera › Vignette** e tocca **Inizia la sequenza**: la scena di adesso diventa la vignetta 1.',
+      'Tocca **Vignetta successiva** (o il [plus] nella striscia): nasce una vignetta uguale, con la stessa inquadratura, pronta da cambiare.',
+      'Tocca una miniatura della striscia per passare a quella vignetta: ognuna ricorda scena, pose, camera e formato.',
+      'Tieni premuta una miniatura per **Duplica**, **Elimina**, **Sposta prima** / **Sposta dopo**.',
+    ],
+    tips: [
+      'Ogni azione sulla striscia è un solo passo di **Annulla**.',
+      'La [chevronDown] nasconde la striscia; la pillola «Vignetta 2/5» la riporta.',
+      'Le vignette si salvano con la scena: **Salva nel progetto** le tiene nel tuo progetto.',
+    ],
+    related: ['continua-vignetta', 'balloon', 'continuita', 'lettura-miniatura'],
+  },
+  {
+    id: 'continua-vignetta', chapter: 'sequenza', icon: 'arrowUp', title: 'Continua vignetta',
+    summary: 'La vignetta dopo, con gli stessi vestiti, oggetti e luci: scegli cosa cambia',
+    keywords: 'continua vignetta successiva posa gesto posti inquadratura detta',
+    where: ['Camera', 'Vignette', 'Continua vignetta'], context: ['sequence'], go: { tool: 'sequence' },
+    when: (e) => !!e.app?.sequence && e.tool('sequence'),
+    steps: [
+      'Tocca **Continua vignetta**: la nuova vignetta parte da questa (pose, posti, vestiti, capelli, oggetti in mano, luci, ora del giorno).',
+      'Scegli cosa cambia: **Posa**, **Gesto tra soggetti**, **Segna i posti**, **Inquadratura** o **Detta o scrivi**.',
+      '**Duplica** invece copia la vignetta com\'è, balloon compresi.',
+    ],
+    related: ['vignette', 'continuita'],
+  },
+  {
+    id: 'balloon', chapter: 'sequenza', icon: 'dialogue', title: 'Balloon',
+    summary: 'Il fumetto della battuta, con la punta verso chi parla',
+    keywords: 'balloon fumetto nuvoletta battuta testo didascalia pensiero urlo',
+    where: ['Camera', 'Vignette', 'Balloon'], context: ['sequence'], go: { tool: 'sequence' },
+    when: (e) => !!e.app?.sequence && e.tool('sequence'),
+    steps: [
+      'Seleziona chi parla e tocca **Aggiungi balloon**, poi scrivi la battuta.',
+      'Trascina il balloon dove vuoi; trascina il pallino della punta fino alla bocca: diventa verde e la segue.',
+      'Tocca il balloon per i comandi: **Testo**, **Forma** (Parla, Pensa, Urla, Didascalia), **Più grande**, **Elimina**.',
+    ],
+    tips: [
+      'Il balloon appartiene alla vignetta: resta fermo nell\'inquadratura e finisce nell\'immagine esportata.',
+      'A voce: «aggiungi un balloon a Marco che dice Ciao».',
+    ],
+    related: ['vignette', 'esportare'],
+  },
+  {
+    id: 'continuita', chapter: 'sequenza', icon: 'checkCircle', title: 'Controllo di continuità',
+    summary: 'Avvisa se tra due vignette cambiano vestiti, capelli, oggetti o si scavalca l\'asse',
+    keywords: 'continuità errori raccordo vestiti capelli oggetti asse 180 gradi allinea',
+    where: ['Camera', 'Vignette', 'Continuità'], context: ['sequence'], go: { tool: 'sequence' },
+    when: (e) => !!e.app?.sequence && e.tool('sequence'),
+    steps: [
+      'Il punto [warning] arancione su una miniatura indica un salto rispetto alla vignetta prima.',
+      'In **Continuità** leggi cosa cambia: vestiti, capelli o barba, oggetto in mano, ora del giorno, linea dei 180°.',
+      '**Allinea alla precedente** riporta vestiti, capelli, oggetti in mano e luci come nella vignetta prima; pose, posti e camera restano.',
+      '**Controlla tutta la sequenza** mostra tutti i salti, vignetta per vignetta.',
+    ],
+    related: ['vignette', 'inquadrature'],
+  },
+  {
+    id: 'lettura-miniatura', chapter: 'sequenza', icon: 'bookOpen', title: 'Prima / Dopo e Lettura in miniatura',
+    summary: 'Confronta con la vignetta prima e leggi la sequenza come una pagina',
+    keywords: 'prima dopo confronto lettura miniatura pagina tavola anteprima',
+    where: ['Camera', 'Vignette', 'Confronta e leggi'], context: ['sequence'], go: { tool: 'sequence' },
+    when: (e) => !!e.app?.sequence && e.tool('sequence'),
+    steps: [
+      '**Prima / Dopo** mette la vignetta precedente sopra la scena: trascina la linea per confrontare, o scegli **Sovrapposta**.',
+      '**Lettura in miniatura** dispone le vignette come una pagina, in ordine di lettura; tocca una vignetta per aprirla.',
+      'Il **Formato della vignetta** (4:3, 16:9, 3:4…) decide la forma del riquadro nella pagina e nell\'esportazione.',
+    ],
+    tips: ['A voce: «prima e dopo», «lettura in miniatura», «vai alla vignetta 3».'],
+    related: ['vignette', 'esportare'],
+  },
   // Features of the next phases. NOT SHOWN to users (status 'planned'). Fill the steps
   // after checking the feature in the running app, then set status 'live' and a `when`.
   {

@@ -235,6 +235,7 @@ export function openExport(ctx, { share = false } = {}) {
   /** capture -> optional guides -> optional crop to the comic panel */
   const compose = (canvas) => {
     if (withGuides) guides.drawOnCapture(canvas, { crop: crop && !!frameRect });
+    app.sequence?.drawBalloons?.(canvas); // the panel's speech balloons belong to the picture
     return crop && frameRect ? exporter.crop(canvas, frameRect) : canvas;
   };
 
