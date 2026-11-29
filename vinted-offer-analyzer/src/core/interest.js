@@ -87,13 +87,19 @@ export const INTEREST = Object.freeze({
    *  thought, the listings may be of another edition: the score stops at PROVISIONAL_CAP and says so (1.20.1). */
   THIN_MARKET: 8,
   DISPUTE_TIMES: 2,
+  /** Worth this many times the most the AI thought, the listings are disputed however many they are (1.22.1: a
+   *  processor at 155 € was «worth» 670 € on 12 listings of whole computers). */
+  DISPUTE_GROSS: 3,
+  /** Goods made in series, of which the AI knows the price: a listing asking more than this many times the top of
+   *  its range, or less than a quarter of the bottom, is another product — the computer, the bundle, the spare. */
+  OTHER_PRODUCT_TIMES: 2,
   /** A defect the seller declares (underlined pages, a stain, a missing piece) lowers what the thing sells for again
    *  by this much of the market's value, each, up to DEFECT_CUT_MAX: the listings compared are mostly without it. An
    *  estimate, not a measure (1.20.2: a book at 15 € against 35 € was underlined in pen, and the score did not say). */
-  DEFECT_CUT: 0.12,
-  DEFECT_CUT_MAX: 0.3,
+  DEFECT_CUT: 0.08,
+  DEFECT_CUT_MAX: 0.2,
   /** One the seller calls slight («lieve piega», «riga sottile») cuts less (1.21.1: two of them took 24% off a book). */
-  DEFECT_CUT_LIGHT: 0.05,
+  DEFECT_CUT_LIGHT: 0.04,
   /** His scores move those of a category by this much at most, and count as if this many neutral ones came before. */
   CALIBRATION_MAX: 12,
   CALIBRATION_PRIOR: 2,
@@ -121,6 +127,11 @@ const itWords = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[
   // «12kg» and «12 kg» are the same two words.
   .replace(/(\d)(kg|gr|g|cm|mm|ml|cl|lt|l|gb|tb|mah)\b/g, '$1 $2').split(/[^a-z0-9]+/).filter(Boolean)
 const itEuro = (v) => `${(Math.round(v * 100) / 100).toLocaleString('it-IT', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })} €`
+/** The categories of goods made in series, whose prices the AI knows (see OTHER_PRODUCT_TIMES). */
+const IT_CATALOGUE = ['telefoni', 'console_giochi', 'audio', 'tablet_ereader_wearable', 'computer_foto']
+/** «Normali segni di uso»: how a used thing is, not a defect (unless they are said to be heavy). */
+const IT_WEAR = /\bsegni\s+(normali\s+|lievi\s+|leggeri\s+)?d[i']\s*(uso|usura|utilizzo)\b|\bnormale\s+usura\b/i
+const IT_HEAVY = /\b(evident[ei]|marcat[ei]|fort[ei]|molt[oaie]|pesant[ei]|important[ei]|profond[oaie])\b/i
 /** A defect said to be slight. */
 const IT_LIGHT = /\b(liev[ei]|lievemente|legger[oaie]|leggermente|piccol[oaie]|piccolissim[oaie]|minim[oaie]|sottil[ei]|appena|quasi invisibil[ei]|impercettibil[ei])\b/i
 const IT_BROKEN = /\b(rott[oaie]|non funziona\w*|difett\w+|per ricambi|da riparare|guast[oaie]|crep[ao]t?\w*|scheggiat\w+|schermo rotto|non si accende)\b/i
@@ -230,7 +241,9 @@ export function cleanInterestCards(value, items) {
     out[id] = {
       category: INTEREST_CATEGORIES.includes(raw.categoria) ? raw.categoria : 'altro',
       kind: itText(raw.tipo, 40), brand: itText(raw.marca, 40), author: itText(raw.autore, 40), model: itText(raw.modello, 60), variant: itText(raw.variante, 40),
-      query: itText(raw.cerca, 60), words: itList(raw.parole).map((w) => itWords(w).join(' ')).filter(Boolean).slice(0, 3),
+      words: itList(raw.parole).map((w) => itWords(w).join(' ')).filter(Boolean).slice(0, 3),
+      // Without the words to search with, those a listing must contain will do (1.22.1: three lookups went out empty).
+      query: itText(raw.cerca, 60) || itList(raw.parole).map((w) => itWords(w).join(' ')).filter(Boolean).slice(0, 3).join(' '),
       defects: itList(raw.difetti).map((d) => itText(d, 60)).filter(Boolean).slice(0, 4),
       pieces: pieces > 1 && pieces < 200 ? pieces : 1,
       weightKg: itFinite(weight) && weight > 0 && weight < 100 ? itR2(weight) : 0,
@@ -324,6 +337,10 @@ export function comparablesOf(candidates, card, find) {
   const lot = lotOf(find, card)
   if (!lot.comparable) return []
   const accessory = card.risks && card.risks.includes('ricambio_accessorio')
+  // The band outside which a listing with the same words is another product (goods made in series only).
+  const known = IT_CATALOGUE.includes(card.category) && itFinite(card.usedHigh) && card.usedHigh > 0 && itFinite(card.confidence) && card.confidence >= 0.6
+  const top = known ? card.usedHigh * INTEREST.OTHER_PRODUCT_TIMES * lot.pieces : Infinity
+  const bottom = known && itFinite(card.usedLow) && card.usedLow > 0 ? (card.usedLow / 4) * lot.pieces : 0
   const rows = []
   for (const c of Array.isArray(candidates) ? candidates : []) {
     if (!c || !itFinite(c.price) || c.price <= 0 || String(c.id) === String(find.id)) continue
@@ -346,6 +363,7 @@ export function comparablesOf(candidates, card, find) {
       if (IT_LOT.test(String(c.title || ''))) continue
       if (attributeConflict(find.title || '', c.title || '')) continue
     }
+    if (price * (lot.series ? lot.pieces : 1) > top || price * (lot.series ? lot.pieces : 1) < bottom) continue
     rows.push({ price, band: itBand(c.condition) })
   }
   const band = find.band || itBand(find.condition)
@@ -532,7 +550,7 @@ export function interestScore(find, { card = null, ref = null, profile = null, m
   let unsure = null
   const known = ref && itFinite(ref.value) && ref.value > 0 && itFinite(price) && price > 0
   // What the seller declares as defects: the AI's own estimate has read them already, the market's listings have not.
-  const defects = card && !broken && Array.isArray(card.defects) ? card.defects : []
+  const defects = card && !broken && Array.isArray(card.defects) ? card.defects.filter((d) => !(IT_WEAR.test(d) && !IT_HEAVY.test(d))) : []
   const cut = known && ref.source === 'market' && defects.length ? itR2(Math.min(INTEREST.DEFECT_CUT_MAX, defects.reduce((sum, d) => sum + (IT_LIGHT.test(d) ? INTEREST.DEFECT_CUT_LIGHT : INTEREST.DEFECT_CUT), 0))) : 0
   const worth = known ? itR2(ref.value * (1 - cut)) : null
   // What the same thing sells for at most: the middle of the market, or the top of the AI's range.
@@ -592,8 +610,12 @@ export function interestScore(find, { card = null, ref = null, profile = null, m
   const away = Boolean(seller && seller.id === 'inactive')
   // A market of a few listings worth much more than the AI thought: they may be of another edition (1.20.1).
   const most = card && itFinite(card.usedHigh) && card.usedHigh > 0 ? card.usedHigh : null
-  const disputed = Boolean(margin !== null && !unsure && ref.source === 'market' && itFinite(ref.n) && ref.n < INTEREST.THIN_MARKET && most !== null && ref.value > INTEREST.DISPUTE_TIMES * most)
-  if (disputed) reasons.splice(1, 0, `Solo ${ref.n} annunci di confronto, e l'AI stimava ${itEuro(card.usedLow > 0 ? card.usedLow : most)}–${itEuro(most)}: controlla che sia la stessa edizione`)
+  const thin = Boolean(ref && itFinite(ref.n) && ref.n < INTEREST.THIN_MARKET)
+  const disputed = Boolean(margin !== null && !unsure && ref.source === 'market' && most !== null && ref.value > (thin ? INTEREST.DISPUTE_TIMES : INTEREST.DISPUTE_GROSS) * most)
+  if (disputed) {
+    reasons.splice(1, 0, thin ? `Solo ${ref.n} annunci di confronto, e l'AI stimava ${itEuro(card.usedLow > 0 ? card.usedLow : most)}–${itEuro(most)}: controlla che sia la stessa edizione`
+      : `I ${ref.n} annunci di confronto valgono ${Math.round(ref.value / most)} volte la stima dell'AI (${itEuro(card.usedLow > 0 ? card.usedLow : most)}–${itEuro(most)}): controlla che siano lo stesso articolo`)
+  }
   const noDeal = !unsure && margin !== null && (target.buy === null || fixed || away || (neg.discount !== null && neg.discount > INTEREST.MAX_OFFER_DISCOUNT))
   if (away) reasons.splice(1, 0, `Venditore assente da ${Math.round(page.sellerDays)} giorni: può non spedire`)
   else if (fixed) reasons.splice(1, 0, 'Il venditore scrive che il prezzo non è trattabile')

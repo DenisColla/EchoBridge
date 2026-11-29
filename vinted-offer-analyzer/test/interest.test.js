@@ -506,15 +506,15 @@ test('a declared defect is said in the reasons and lowers what the market says i
   const clean = interestScore(book, { card: card('fumetti_manga'), ref: many })
   const marked = interestScore(book, { card: card('fumetti_manga', { defects: ['sottolineature a penna nelle prime pagine'] }), ref: many })
   assert.equal(clean.margin.resale, 35)
-  assert.equal(marked.margin.resale, 30.8)
+  assert.equal(marked.margin.resale, 32.2)
   assert.ok(marked.margin.profit < clean.margin.profit)
   assert.ok(marked.total < clean.total)
-  assert.match(marked.reasons[0], /30,80 € \(12 annunci a 35 €, −12% difetti\)/)
+  assert.match(marked.reasons[0], /32,20 € \(12 annunci a 35 €, −8% difetti\)/)
   assert.equal(marked.reasons[1], 'Difetti dichiarati: sottolineature a penna nelle prime pagine')
   assert.ok(!clean.reasons.some((r) => /Difetti/.test(r)))
   // Never more than DEFECT_CUT_MAX, however many are listed.
   const worn = interestScore(book, { card: card('fumetti_manga', { defects: ['a', 'b', 'c', 'd'] }), ref: many })
-  assert.equal(worn.margin.resale, 24.5)
+  assert.equal(worn.margin.resale, 28)
   // The AI's own estimate has read the description already: said, not cut twice.
   const guess = { value: 20, source: 'ai' }
   const guessed = interestScore(book, { card: card('fumetti_manga', { defects: ['macchia in copertina'], usedLow: 18, usedHigh: 25 }), ref: guess })
@@ -527,10 +527,10 @@ test('a defect the seller calls slight cuts less, and the author is kept on the 
   const book = find(15, { title: 'Corpicino - Tuono Pettinato' })
   const ref = { value: 70, median: 70, n: 12, source: 'market' }
   const slight = interestScore(book, { card: card('fumetti_manga', { defects: ["lieve piega sull'angolo sinistro in basso", 'riga sottile sul retro della copertina'] }), ref })
-  assert.equal(slight.margin.resale, 63)
-  assert.match(slight.reasons[0], /63 € \(12 annunci a 70 €, −10% difetti\)/)
+  assert.equal(slight.margin.resale, 64.4)
+  assert.match(slight.reasons[0], /64,40 € \(12 annunci a 70 €, −8% difetti\)/)
   const mixed = interestScore(book, { card: card('fumetti_manga', { defects: ['sottolineature a penna', 'piccola macchia'] }), ref })
-  assert.equal(mixed.margin.resale, 58.1)
+  assert.equal(mixed.margin.resale, 61.6)
   const cards = cleanInterestCards({ items: [{ id: '1', categoria: 'fumetti_manga', tipo: 'graphic novel', marca: '', autore: ' Tuono  Pettinato ', modello: 'Corpicino', variante: '', cerca: 'corpicino tuono pettinato', parole: ['corpicino'], difetti: ["lieve piega sull'angolo sinistro in basso, vicino al dorso"], pezzi: 1, peso_kg: 0.5, nuovo: 16, usato_min: 8, usato_max: 13, fiducia: 0.7, rischi: [], corrisponde: 'nd' }] }, [{ id: '1' }])
   assert.equal(cards['1'].author, 'Tuono Pettinato')
   assert.equal(cards['1'].defects[0], "lieve piega sull'angolo sinistro in basso, vicino al dorso")
@@ -547,4 +547,34 @@ test('what discovery found is scored without the user\'s interests (1.22)', () =
   assert.equal(open.parts.pertinenza, interestScore(comic, { ...opts, profile: null }).parts.pertinenza)
   // His thumb on that very article still counts.
   assert.equal(interestScore({ ...comic, open: true, vote: 1 }, opts).parts.pertinenza, 1)
+})
+
+test('a listing of another product is not a comparable, and a market far above the AI is disputed (1.22.1)', () => {
+  // The diary of 29 November: «i5 12600K» at 155 €, «worth» 670 € on 12 listings — whole computers with that processor.
+  const cpu = { id: '1', title: 'i5 12600K', condition: 'Ottime', price: 155 }
+  const intel = card('computer_foto', { brand: 'Intel', model: 'i5 12600K', query: 'intel i5 12600k', words: ['12600k'], usedLow: 120, usedHigh: 155, confidence: 0.9 })
+  const listings = [cand(11, 'Intel i5 12600K', 140), cand(12, 'CPU Intel Core i5-12600K', 150), cand(13, 'i5 12600k boxed', 165), cand(14, 'PC Gaming i5 12600K RTX 3060', 650), cand(15, 'Computer i5 12600K 32GB RTX 4060', 720), cand(16, 'PC fisso i5 12600k', 690), cand(17, 'dissipatore per i5 12600k', 12)]
+  assert.deepEqual(comparablesOf(listings, intel, cpu).sort((a, b) => a - b), [140, 150, 165])
+  // Where the AI is not sure of the price, or the thing is not made in series, the market is left as it is.
+  assert.ok(comparablesOf(listings, { ...intel, confidence: 0.4 }, cpu).length > 3)
+  assert.ok(comparablesOf(listings, { ...intel, category: 'lego_collezionismo' }, cpu).length > 3)
+  // The safety net, whatever the category: twelve listings worth four times the AI's top are disputed.
+  const gross = interestScore(cpu, { card: intel, ref: { value: 670, median: 690, n: 12, source: 'market' } })
+  assert.equal(gross.disputed, true)
+  assert.ok(gross.total <= INTEREST.PROVISIONAL_CAP)
+  assert.match(gross.reasons[1], /^I 12 annunci di confronto valgono 4 volte la stima dell'AI \(120 €–155 €\): controlla che siano lo stesso articolo/)
+  // Under three times, with listings enough, it is believed as before.
+  assert.equal(interestScore({ id: '2', title: 'Extremity', condition: 'Ottime', price: 6 }, { card: card('fumetti_manga', { usedLow: 5, usedHigh: 10 }), ref: { value: 27.5, median: 28, n: 10, source: 'market' } }).disputed, false)
+})
+
+test('normal signs of use are not a defect, and a card with no query searches with its words (1.22.1)', () => {
+  const skis = find(40, { title: 'Sci Nordica Speedmachine' })
+  const ref = { value: 150, median: 150, n: 19, source: 'market' }
+  const used = interestScore(skis, { card: card('sport', { defects: ['segni normali di uso'] }), ref })
+  assert.equal(used.margin.resale, 150)
+  assert.ok(!used.reasons.some((r) => /Difetti/.test(r)))
+  const worn = interestScore(skis, { card: card('sport', { defects: ['segni di usura evidenti sulle lamine'] }), ref })
+  assert.equal(worn.margin.resale, 138)
+  const cards = cleanInterestCards({ items: [{ id: '1', categoria: 'borse_accessori', tipo: 'zaino', marca: 'Rains', autore: '', modello: 'Trail Cargo', variante: '', cerca: '', parole: ['trail', 'cargo'], difetti: [], pezzi: 1, peso_kg: 1, nuovo: 90, usato_min: 30, usato_max: 50, fiducia: 0.6, rischi: [], corrisponde: 'nd' }] }, [{ id: '1' }])
+  assert.equal(cards['1'].query, 'trail cargo')
 })

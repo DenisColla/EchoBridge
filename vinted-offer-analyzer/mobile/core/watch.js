@@ -182,8 +182,12 @@ export function mergeFinds(finds, cards, { at = Date.now(), source = 'read', ori
  * How each source did (1.20): [{ fonte, articoli, da_55, da_70, sponsorizzati, cuori_mediani, non_in_vendita }], the
  * richest in articles from `showMin` first (those still on sale: what was gone when read is counted apart). To see where reading pays: the home, or which of the searches.
  */
-export function sourceReport(finds, { showMin = 55, tellMin = 70 } = {}) {
+export function sourceReport(finds, { showMin = 55, tellMin = 70, read = null } = {}) {
   const groups = new Map()
+  // `read`: how many articles each source gave in all ({ source: n }). The list keeps MAX_FINDS, the best scored:
+  // on a long job of «Scoperta» it holds a fifth of what was read (1.22.1: 400 of 1880).
+  const counted = read && typeof read === 'object' ? read : {}
+  for (const key of Object.keys(counted)) if (wtFinite(counted[key]) && counted[key] > 0) groups.set(key, [])
   for (const f of Array.isArray(finds) ? finds : []) {
     if (!f) continue
     const key = f.from || (f.source === 'hunt' ? 'caccia' : f.source === 'feed' ? 'home' : f.source || 'altro')
@@ -195,7 +199,7 @@ export function sourceReport(finds, { showMin = 55, tellMin = 70 } = {}) {
     return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null
   }
   return [...groups.entries()].map(([fonte, rows]) => ({
-    fonte, articoli: rows.length,
+    fonte, articoli: Math.max(rows.length, wtFinite(counted[fonte]) ? counted[fonte] : 0),
     da_55: rows.filter((f) => !f.gone && wtScore(f) >= showMin).length, da_70: rows.filter((f) => !f.gone && wtScore(f) >= tellMin).length,
     sponsorizzati: rows.filter((f) => f.boost === true).length, cuori_mediani: median(rows.map((f) => f.favourites)),
     non_in_vendita: rows.filter((f) => Boolean(f.gone)).length,
@@ -290,6 +294,8 @@ export const SEARCHES = Object.freeze({
   YIELD_MIN: 60,
   /** Under this share from the list's threshold, and none worth a notification, a search brings little. */
   YIELD_POOR: 0.03,
+  /** …unless this share is worth a notification. */
+  YIELD_POOR_TOP: 0.015,
   /** More words than this make a search of one thing only. */
   WORDS_MAX: 5,
 })
@@ -397,7 +403,8 @@ export function homeYield(history, live = null) {
 export function yieldVerdictOf(y) {
   if (!y || !wtFinite(y.articoli) || y.articoli < SEARCHES.YIELD_MIN) return null
   if (!y.da_55) return 'nulla'
-  return !y.da_70 && y.da_55 / y.articoli < SEARCHES.YIELD_POOR ? 'scarsa' : 'buona'
+  // One good article among hundreds is not a source that pays (1.22.1: «1 su 91: rende»).
+  return y.da_55 / y.articoli < SEARCHES.YIELD_POOR && (y.da_70 || 0) / y.articoli < SEARCHES.YIELD_POOR_TOP ? 'scarsa' : 'buona'
 }
 
 /**
@@ -417,7 +424,7 @@ export function searchLineOf(label, y = null, { showMin = 55, tellMin = 70, cate
 }
 
 const WT_NO_BRAND = /^(n\.?d\.?|nessun[ao]?|senza marca|altro|non specificat[oa]|sconosciut[oa]|generic[oa]|vari[e]?|-+)$/i
-const WT_BY_MODEL = ['telefoni', 'console_giochi', 'audio', 'informatica', 'elettronica', 'abbigliamento', 'scarpe']
+const WT_BY_MODEL = ['telefoni', 'console_giochi', 'audio', 'tablet_ereader_wearable', 'computer_foto', 'sneakers', 'abbigliamento', 'borse_accessori', 'sport', 'casa']
 
 /**
  * Searches worth following that the user does not follow yet: [{ label, why }], the first `max`.

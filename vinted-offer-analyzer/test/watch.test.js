@@ -219,7 +219,9 @@ test('watch: what each followed search brought, over the jobs kept and the one r
   assert.equal(yieldVerdictOf(y['dischi 10 kg']), 'nulla')
   assert.equal(yieldVerdictOf(y['hugo pratt']), null)
   assert.equal(yieldVerdictOf({ articoli: 200, da_55: 3, da_70: 0 }), 'scarsa')
-  assert.equal(yieldVerdictOf({ articoli: 200, da_55: 3, da_70: 1 }), 'buona')
+  assert.equal(yieldVerdictOf({ articoli: 200, da_55: 3, da_70: 3 }), 'buona')
+  // One article among ninety is not a source that pays (the diary of 29 November: «Sport 1 su 91: rende»).
+  assert.equal(yieldVerdictOf({ articoli: 91, da_55: 1, da_70: 1 }), 'scarsa')
   assert.equal(yieldVerdictOf(null), null)
   assert.deepEqual(searchYields(null), {})
 
@@ -296,4 +298,16 @@ test('watch: discovery reads Vinted\'s categories, and keeps its own count (1.22
   assert.deepEqual(searchLineOf('Casa', found.casa, { category: true }), { text: '0 da 55 su 70 letti: non rende', tone: 'warn', verdict: 'nulla' })
   assert.deepEqual(searchLineOf('Scarpe uomo', null, { category: true }), { text: 'Mai letta', tone: 'neutral', verdict: null })
   assert.equal(searchLineOf('Scarpe uomo').tone, 'warn')
+})
+
+test('watch: the report counts what was read, not only what the list still holds (1.22.1)', () => {
+  // The diary of 29 November: 1880 articles read, 400 kept; «Elettronica 3 su 42» was 3 out of 280.
+  const kept = [{ id: '1', price: 10, from: 'Elettronica', score: { total: 83 } }, { id: '2', price: 10, from: 'Elettronica', score: { total: 30 } }, { id: '3', price: 10, from: 'Sport', score: { total: 60 } }]
+  const report = sourceReport(kept, { read: { Elettronica: 280, Sport: 280, Casa: 240 } })
+  assert.deepEqual(report.map((r) => [r.fonte, r.articoli, r.da_55, r.da_70]), [['Elettronica', 280, 1, 1], ['Sport', 280, 1, 0], ['Casa', 240, 0, 0]])
+  // Without the count, as before.
+  assert.deepEqual(sourceReport(kept).map((r) => [r.fonte, r.articoli]), [['Elettronica', 2], ['Sport', 1]])
+  // Brand and model where a brand alone is too wide: the categories are the engine's own.
+  const ideas = searchIdeasOf({ finds: [{ id: '1', title: 'i5 12600K', price: 155, vote: 1, score: { total: 83 }, card: { brand: 'Intel', model: 'i5 12600K', category: 'computer_foto' } }, { id: '2', title: 'Kindle scribe', price: 100, vote: 1, score: { total: 60 }, card: { brand: 'Amazon', model: 'Kindle Scribe', category: 'tablet_ereader_wearable' } }] })
+  assert.deepEqual(ideas.map((i) => i.label), ['Intel i5 12600K', 'Amazon Kindle Scribe'])
 })

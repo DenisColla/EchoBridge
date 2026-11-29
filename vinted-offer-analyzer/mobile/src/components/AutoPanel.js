@@ -152,7 +152,7 @@ export function AutoPanel({ auto, nextAt = null, onMode, onStartHunt, onStartFee
   const typedAdvice = typed.length >= 2 ? searchAdviceOf(typed) : null
   const waits = Array.isArray(auto.waits) ? auto.waits : []
   // Where reading pays: how many of what each source brought are worth a look — in this job, and in those before.
-  const report = sourceReport(finds).filter((r) => r.articoli > 0)
+  const report = sourceReport(finds, { read: job ? job.counted : null }).filter((r) => r.articoli > 0)
   const news = isNews(job)
   const explore = isExplore(job)
   // «Scoperta»: the categories he turned off, saved as they change; what each brought so far.

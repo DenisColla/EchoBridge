@@ -204,7 +204,7 @@ async function endJob(reason) {
   // What this job read, by source: kept for the diary, to see over the days where reading pays.
   const summary = {
     quando: new Date(job.stoppedAt).toISOString(), tipo: job.explore ? 'scoperta' : job.kind, cosa: job.label || null, fonti: Array.isArray(job.sources) ? job.sources.map((x) => x.label) : undefined,
-    ore: Math.round(((job.stoppedAt - job.startedAt) / 3_600_000) * 10) / 10, letture: job.reads || 0, a_vuoto: job.empty || 0, ai_costo_usd: job.aiCost || 0, resa: core.sourceReport(base.finds),
+    ore: Math.round(((job.stoppedAt - job.startedAt) / 3_600_000) * 10) / 10, letture: job.reads || 0, a_vuoto: job.empty || 0, a_vuoto_perche: job.empty ? job.emptyWhy || null : undefined, ai_costo_usd: job.aiCost || 0, resa: core.sourceReport(base.finds, { read: job.counted }),
   }
   await set({ ...base, job, history: [...base.history, summary].slice(-HISTORY_MAX) })
   if (reason === 'verifica') await notify('Ricerca fermata', 'Vinted chiede una verifica: aprila nella scheda Vinted, poi riavvia la ricerca.')
@@ -668,6 +668,11 @@ async function tick(source = 'timer') {
     }
     const next = { ...base.job, reads: (base.job.reads || 0) + 1, lastReadAt: now, told: base.job.told || [], waiting: null }
     if (withAccount) next.anonList = false
+    // How many articles each source gave in all: the list keeps the best 400, the report counts what was read.
+    if (cards) {
+      const label = src ? src.label : job.kind === 'hunt' ? 'caccia' : 'home'
+      next.counted = { ...(base.job.counted || {}), [label]: ((base.job.counted || {})[label] || 0) + entry.nuovi }
+    } else next.emptyWhy = res.reason || 'failed'
     if (src) next.turn = ((base.job.turn || 0) + 1) % job.sources.length
     // Readings that read nothing: how many in all, how many in a row, and why the last one did.
     next.empty = (base.job.empty || 0) + (cards ? 0 : 1)
@@ -936,19 +941,19 @@ export const watchEngine = {
       })(),
       annunci_letti: finds.filter((f) => f.page).length,
       non_in_vendita: finds.filter((f) => f.gone).length,
-      resa_per_fonte: core.sourceReport(finds),
+      resa_per_fonte: core.sourceReport(finds, { read: job ? job.counted : null }),
       lista_d_attesa: state.waits.map((w) => ({
         titolo: w.title, prezzo: w.price, era: Number.isFinite(w.was) ? w.was : undefined, messo_a: w.waitedPrice, voto: w.score ? w.score.total : null,
         da_comprare_a: w.score && w.score.target ? w.score.target.buy : null, guardato: iso(w.checkedAt), stato: w.gone || (w.due ? 'da guardare' : 'in attesa'),
       })),
       storico: state.history,
       ricerche_seguite: (() => {
-        const live = job && job.kind === 'feed' && !job.explore && Array.isArray(job.sources) && job.sources.length && !job.stopped ? core.sourceReport(finds) : null
+        const live = job && job.kind === 'feed' && !job.explore && Array.isArray(job.sources) && job.sources.length && !job.stopped ? core.sourceReport(finds, { read: job.counted }) : null
         const yields = core.searchYields(state.history, live)
         return (profile && Array.isArray(profile.words) ? profile.words : []).slice(0, core.WATCH.ROTATION_MAX).map((w) => ({ ricerca: w, ...(yields[String(w).replace(/\s+/g, ' ').trim().toLowerCase()] || {}), riga: core.searchLineOf(w, yields[String(w).replace(/\s+/g, ' ').trim().toLowerCase()]).text }))
       })(),
       scoperta: (() => {
-        const y = core.discoveryYields(state.history, job && job.explore && !job.stopped ? core.sourceReport(finds) : null)
+        const y = core.discoveryYields(state.history, job && job.explore && !job.stopped ? core.sourceReport(finds, { read: job.counted }) : null)
         return Object.keys(y).length ? core.DISCOVERY.CATEGORIES.filter((c) => y[c.label.toLowerCase()]).map((c) => ({ categoria: c.label, ...y[c.label.toLowerCase()], riga: core.searchLineOf(c.label, y[c.label.toLowerCase()], { category: true }).text })) : undefined
       })(),
       idee_di_ricerca: core.searchIdeasOf({ finds, waits: state.waits, likes: profile ? profile.likes : null, history: state.history, following: profile && Array.isArray(profile.words) ? profile.words : [] }),
