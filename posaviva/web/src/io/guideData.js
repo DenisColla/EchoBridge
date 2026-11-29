@@ -49,6 +49,7 @@ export const CHAPTERS = [
   { id: 'camera', title: 'Camera e prospettiva', icon: 'camera' },
   { id: 'stile', title: 'Stile di resa', icon: 'palette' },
   { id: 'file', title: 'Salvare ed esportare', icon: 'save' },
+  { id: 'mare', title: 'Mare', icon: 'landscape' },
 ];
 
 /** Topics suggested at the top of the index ("Inizia da qui"). */
@@ -1084,6 +1085,67 @@ export const TOPICS = [
     keywords: 'muscoli definizione anatomia',
     todo: 'Definizione muscolare (topic "corpo"), Linee anatomiche e Deformazione morbida (topic "stili") sono già documentate con `when`. Qui le future aggiunte.',
     steps: [],
+  },
+  // ================================================================ Mare (sea module: web/src/sea/)
+  {
+    id: 'mare', chapter: 'mare', icon: 'landscape', title: 'Il mare',
+    summary: 'Mare aperto, ponte di un veliero, barca a remi, fondale: con onde calme, mosse o in tempesta',
+    keywords: 'mare oceano onde calmo mosso tempesta burrasca nave veliero galeone pirati ponte vele barca remi scialuppa fondale sott\'acqua naufrago orizzonte schiuma galleggiare',
+    where: ['Scena', 'Paesaggi', 'Mare'],
+    when: (e) => hasLandscapes(e) && !!e.app?.sea,
+    go: { tool: 'landscapes' },
+    steps: [
+      'Apri **Scena** › **Paesaggi** e scegli il gruppo **Mare**: **Mare aperto**, **Ponte del veliero**, **Barca a remi** o **Fondale (sott’acqua)**.',
+      'Con **Mare** scegli le onde: **Calmo**, **Mosso** o **Tempesta**. Con il mare già creato cambiano solo le onde: le barche e i personaggi in acqua le seguono. **Auto** decide in base al meteo.',
+      'Sul veliero e sulla barca i personaggi stanno sul ponte; nel mare aperto restano in acqua con la testa fuori.',
+      'Gli oggetti trascinati sull’acqua restano a galla sulle onde. Su una barca o un salvagente, tieni premuto › **Galleggia sulle onde** lo inclina come l’onda sotto.',
+    ],
+    tips: [
+      'Con la voce: «mare in tempesta», «mare calmo», «una nave in mezzo al mare».',
+      'Le onde sono ferme come in una foto: ogni inquadratura della stessa scena vede lo stesso mare.',
+    ],
+    related: ['nuotare', 'sottacqua', 'timone', 'paesaggi'],
+  },
+  {
+    id: 'nuotare', chapter: 'mare', icon: 'pose', title: 'Nuotare e galleggiare',
+    summary: 'Pose In acqua: Nuota, Galleggia, Sta a galla, Si immerge, già all’altezza giusta',
+    keywords: 'nuotare nuota nuotata galleggia galleggiare morto a galla immergersi tuffo tuffarsi bracciata stile libero acqua capelli gonna',
+    where: ['Posa', 'Pose pronte', 'In acqua'],
+    when: (e) => !!e.app?.sea && e.tool('poselib'),
+    steps: [
+      'Seleziona un personaggio che sta nel mare e apri **Posa** › **Pose pronte** › **In acqua**.',
+      'Tocca **Nuota**, **Galleggia**, **Sta a galla** o **Si immerge**: il personaggio prende la posa e si mette da solo alla giusta altezza sulla superficie (o sotto, per **Si immerge**).',
+      'Sott’acqua i capelli salgono verso l’alto e le gonne si aprono a campana; tornati fuori ricadono.',
+    ],
+    tips: ['Con la voce: «Anna nuota», «Marco galleggia», «tutti si immergono».'],
+    related: ['mare', 'sottacqua'],
+  },
+  {
+    id: 'sottacqua', chapter: 'mare', icon: 'camera', title: 'Sott’acqua',
+    summary: 'Abbassa la camera sotto la superficie: luce blu, riflessi sul fondo, raggi, bolle',
+    keywords: 'sott\'acqua sottacqua subacqueo immersione fondale abissi bolle caustiche raggi particelle sirena sub',
+    when: (e) => !!e.app?.sea,
+    steps: [
+      'Crea un paesaggio del gruppo **Mare** (il **Fondale** parte già sott’acqua).',
+      'Ruota o abbassa la camera sotto la superficie: la vista diventa subacquea, con acqua azzurra in lontananza, i riflessi della luce sul fondo, qualche raggio dall’alto e particelle sospese.',
+      'Dai personaggi con la testa sott’acqua salgono le bolle; capelli e gonne galleggiano.',
+      'Risali sopra la superficie e torna il cielo.',
+    ],
+    tips: ['Con la voce: «vai sott’acqua», «torna in superficie».', 'Nello stile **Linee** la vista resta pulita, senza nebbia blu.'],
+    related: ['mare', 'nuotare'],
+  },
+  {
+    id: 'timone', chapter: 'mare', icon: 'hand', title: 'Timone e remi',
+    summary: 'Tieni premuto il timone o la barca: il personaggio afferra le maniglie o i remi',
+    keywords: 'timone ruota capitano nave guidare manovrare afferra maniglie remi remare barca scialuppa',
+    when: (e) => !!e.app?.sea && hasActions(e),
+    steps: [
+      'Tieni premuto il **Timone** (sul veliero o aggiunto da **Oggetti** › **Mare**) e scegli **Prendi il timone**: il personaggio va dietro la ruota e appoggia le due mani sulle maniglie.',
+      'Il timone si gira con **Rotazione** nei parametri; **Lascia il timone** stacca le mani.',
+      'Tieni premuta una **Barca a remi** › **Prendi i remi**: il personaggio si siede al centro, guardando la poppa, con le mani sui remi.',
+    ],
+    tips: ['Con la voce: «Marco prende il timone», «lascia il timone», «Anna rema».'],
+    related: ['mare', 'azioni-oggetti'],
   },
 ];
 

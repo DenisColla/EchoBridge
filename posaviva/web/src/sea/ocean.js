@@ -296,7 +296,7 @@ export class Ocean {
       g.setIndex(I);
       g.computeBoundingSphere();
       const k = (1 - ss(4, 32, depth0)) * (this.cfg.night ? 0.25 : 1);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: causticsTexture(), color: _c.set('#9fe6ff').multiplyScalar(0.55 * k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: causticsTexture(), color: _c.set('#9fe6ff').multiplyScalar(0.4 * k), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
       m.name = 'landscape:sea-caustics';
       m.userData.export = true;
       m.userData.noBounds = true;

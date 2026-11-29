@@ -289,12 +289,16 @@ export function create(app, shell) {
       if (/\b(rema|remare|remano|remi)\b/.test(s) && /\b(rema|remare|remano|prend|afferr|usa)/.test(s)) return { op: 'oars', ch };
       if (/\bsott'?\s?acqua\b/.test(s) && /\b(camera|vista|inquadratura|vai|scendi|immergi la)\b/.test(s)) return { op: 'dive', on: true };
       if (/\b(torna|risali|esci)\b.*\b(in superficie|sopra l'acqua|dall'acqua)\b/.test(s)) return { op: 'dive', on: false };
-      if (!ocean()) return null;
       const kind = /\b(si immerge|immergiti|immergersi|si tuffa|tuffati|tuffarsi|va sotto|scende sott)/.test(s) ? 'dive'
         : /\b(galleggia|galleggiare|galleggiano|a pancia in su|fa il morto|fare il morto)\b/.test(s) ? 'float_back'
           : /\b(sta a galla|stare a galla|resta a galla)\b/.test(s) ? 'tread'
             : /\b(nuota|nuotare|nuotano|fa una nuotata|a stile libero)\b/.test(s) ? 'swim' : null;
-      if (kind && ch) return { op: 'swim', kind, chars: people.length ? people : [ch] };
+      if (kind && ch && ocean()) return { op: 'swim', kind, chars: people.length ? people : [ch] };
+      // a sea scene ("una nave in mezzo al mare in tempesta", "un fondale sott'acqua"): the Mare presets
+      if (/(in mezzo al mare|in alto mare|mare aperto|al largo|in mare\b|sul ponte|su (una|un) (nave|veliero|galeone)|\bveliero\b|\bgaleone\b|\bfondale\b|sott'?\s?acqua|fondo del mare)/.test(s) && !/\b(metti|aggiungi)\s+(un|una|il|la)\s+(timone|salvagente|barile|ancora|alga|alghe|corallo|cima)\b/.test(s)) {
+        const preset = /(fondale|sott'?\s?acqua|fondo del mare)/.test(s) ? 'sottacqua' : /\b(nave|veliero|galeone|ponte|pirat)/.test(s) ? 'veliero' : /\b(barca|remi|scialuppa|canotto)\b/.test(s) ? 'barca_remi' : 'mare_aperto';
+        return { op: 'scene', preset, sea: canonSea(s.replace(/\bmare\b/g, '')), place: s };
+      }
       return null;
     },
     voiceRun(m) {
@@ -305,6 +309,7 @@ export function create(app, shell) {
         case 'oars': if (!m.ch) fail('Aggiungi un personaggio'); return takeOars(m.ch);
         case 'dive': if (!dive(m.on)) fail('Nella scena non c’è il mare'); return m.on ? 'Sott’acqua' : 'In superficie';
         case 'swim': return m.chars.map((c) => swimNow(c, m.kind)).join(', ');
+        case 'scene': return L()?.generate({ preset: m.preset, place: m.place, ...(m.sea ? { sea: m.sea } : {}) }).then((r) => (r ? `Paesaggio: ${L().presets.find((x) => x.id === m.preset)?.label || 'mare'}` : false));
         default: return false;
       }
     },
